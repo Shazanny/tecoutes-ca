@@ -1,0 +1,687 @@
+import "server-only";
+import { randomBytes, randomUUID } from "node:crypto";
+import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
+import type { LibraryTrack } from "./import";
+import { getLibrary, getPersons, libraryKeys } from "./persons";
+import { scoreTrack } from "./scoring";
+import { getStore, supabaseConfigured } from "./store";
+import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
+import { trackKey } from "./text";
+import { DEFAULT_SETTINGS, type OpenRoom, type RoomState, type Settings } from "./types";
+
+export class GameError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const store = () => getStore();
+const nowIso = () => new Date().toISOString();
+/** Délai entre l'activation d'un morceau et le début de l'extrait (le temps que chaque PC le charge). */
+const START_DELAY_MS = 3000;
+
+// ---------------------------------------------------------------------------
+// Validation
+
+function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DEFAULT_SETTINGS): Settings {
+  const n = Math.round(Number(input?.tracksPerPerson ?? base.tracksPerPerson));
+  return {
+    tracksPerPerson: Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : base.tracksPerPerson,
+    showVoteCount: typeof input?.showVoteCount === "boolean" ? input.showVoteCount : base.showVoteCount,
+    audioMode: input?.audioMode === "host" || input?.audioMode === "all" ? input.audioMode : base.audioMode,
+  };
+}
+
+function cleanPseudo(pseudo: unknown, personId: string): string {
+  const fallback = getPersons().find((p) => p.id === personId)?.name ?? "Joueur";
+  const s = typeof pseudo === "string" ? pseudo.replace(/\s+/g, " ").trim().slice(0, 24) : "";
+  return s || fallback;
+}
+
+function cleanPersonList(list: unknown): string[] {
+  const known = new Set(getPersons().map((p) => p.id));
+  const ids = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && known.has(x)) : [];
+  return [...new Set(ids)];
+}
+
+const newToken = () => randomBytes(24).toString("base64url");
+
+function newCode(): string {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  let code = "";
+  for (const b of randomBytes(4)) code += letters[b % letters.length];
+  return code;
+}
+
+// ---------------------------------------------------------------------------
+// Accès
+
+async function loadRoom(code: string): Promise<RoomRow> {
+  const room = await store().getRoom(String(code).toUpperCase());
+  if (!room) throw new GameError(404, "Ce salon n'existe pas (ou plus).");
+  return room;
+}
+
+async function auth(room: RoomRow, token: string | null): Promise<PlayerRow> {
+  const player = token ? await store().getPlayerByToken(room.id, token) : null;
+  if (!player) throw new GameError(401, "Tu ne fais pas partie de ce salon.");
+  return player;
+}
+
+function requireHost(room: RoomRow, player: PlayerRow) {
+  if (room.host_player_id !== player.id) throw new GameError(403, "Seul l'hôte peut faire ça.");
+}
+
+function requireStatus(room: RoomRow, ...statuses: RoomRow["status"][]) {
+  if (!statuses.includes(room.status)) throw new GameError(409, "Action impossible à ce moment de la partie.");
+}
+
+// ---------------------------------------------------------------------------
+// Salons
+
+export async function createRoom(body: {
+  presentPersons?: unknown;
+  settings?: Partial<Settings>;
+  pseudo?: unknown;
+  personId?: unknown;
+}) {
+  const present = cleanPersonList(body.presentPersons);
+  if (present.length < 2) throw new GameError(400, "Choisis au moins deux personnes présentes.");
+  const personId = String(body.personId ?? "");
+  if (!present.includes(personId)) throw new GameError(400, "Choisis qui tu es parmi les personnes présentes.");
+
+  const s = store();
+  await s.deleteOldRooms(new Date(Date.now() - 24 * 3600_000).toISOString());
+
+  let code = newCode();
+  for (let i = 0; i < 20 && (await s.getRoom(code)); i++) code = newCode();
+
+  const roomId = randomUUID();
+  const player: PlayerRow = {
+    id: randomUUID(),
+    room_id: roomId,
+    token: newToken(),
+    pseudo: cleanPseudo(body.pseudo, personId),
+    person_id: personId,
+    ready: false,
+    joined_at: nowIso(),
+  };
+  await s.createRoom({
+    id: roomId,
+    code,
+    host_player_id: player.id,
+    status: "lobby",
+    present_persons: present,
+    settings: cleanSettings(body.settings),
+    prep: null,
+    notes: [],
+    current_index: 0,
+    created_at: nowIso(),
+    updated_at: nowIso(),
+  });
+  await s.insertPlayer(player);
+  return { code, token: player.token };
+}
+
+export async function listOpenRooms(): Promise<OpenRoom[]> {
+  const s = store();
+  const rooms = await s.listOpenRooms(new Date(Date.now() - 6 * 3600_000).toISOString());
+  const out: OpenRoom[] = [];
+  for (const room of rooms.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
+    const players = await s.listPlayers(room.id);
+    out.push({
+      code: room.code,
+      hostPseudo: players.find((p) => p.id === room.host_player_id)?.pseudo ?? "?",
+      persons: room.present_persons,
+      playerCount: players.length,
+    });
+  }
+  return out;
+}
+
+export async function joinRoom(code: string, body: { pseudo?: unknown; personId?: unknown }) {
+  const room = await loadRoom(code);
+  if (room.status === "finished") throw new GameError(409, "Cette partie est terminée.");
+  const personId = String(body.personId ?? "");
+  if (!room.present_persons.includes(personId)) throw new GameError(400, "Cette personne n'est pas dans ce salon.");
+  const player: PlayerRow = {
+    id: randomUUID(),
+    room_id: room.id,
+    token: newToken(),
+    pseudo: cleanPseudo(body.pseudo, personId),
+    person_id: personId,
+    ready: false,
+    joined_at: nowIso(),
+  };
+  const ok = await store().insertPlayer(player);
+  const name = getPersons().find((p) => p.id === personId)?.name ?? personId;
+  if (!ok) throw new GameError(409, `${name} est déjà pris par un autre joueur.`);
+  await store().updateRoom(room.id, {});
+  return { token: player.token };
+}
+
+export async function kickPlayer(code: string, token: string | null, playerId: string) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  if (playerId !== me.id) requireHost(room, me);
+  if (playerId === room.host_player_id) throw new GameError(400, "L'hôte ne peut pas quitter son propre salon.");
+  await store().deletePlayer(playerId);
+  await store().updateRoom(room.id, {});
+  if (room.status === "playing") await maybeAutoReveal(room);
+}
+
+export async function updateLobby(
+  code: string,
+  token: string | null,
+  body: { settings?: Partial<Settings>; presentPersons?: unknown },
+) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  requireStatus(room, "lobby");
+  const patch: Partial<RoomRow> = {};
+  if (body.settings) patch.settings = cleanSettings(body.settings, room.settings);
+  if (body.presentPersons !== undefined) {
+    const present = cleanPersonList(body.presentPersons);
+    const players = await store().listPlayers(room.id);
+    const missing = players.find((p) => !present.includes(p.person_id));
+    if (missing) throw new GameError(400, `${missing.pseudo} est déjà dans le salon : impossible de retirer sa personne.`);
+    if (present.length < 2) throw new GameError(400, "Il faut au moins deux personnes présentes.");
+    patch.present_persons = present;
+  }
+  await store().updateRoom(room.id, patch);
+}
+
+export async function setReady(code: string, token: string | null, ready: boolean) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  await store().updatePlayer(me.id, { ready: Boolean(ready) });
+  await store().updateRoom(room.id, {});
+}
+
+// ---------------------------------------------------------------------------
+// Mode de secours : choisir ses morceaux à la main dans le catalogue Deezer
+
+export async function searchCatalog(q: string) {
+  const query = q.trim().slice(0, 100);
+  if (query.length < 2) return [];
+  const results = await searchTracks(query, 20);
+  return results.map((t) => ({ deezerId: t.id, title: t.title, artist: t.artist, cover: t.cover }));
+}
+
+export async function addPick(code: string, token: string | null, deezerId: number) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireStatus(room, "lobby");
+  const picks = (await store().listPicks(room.id)).filter((p) => p.person_id === me.person_id);
+  if (picks.length >= 30) throw new GameError(400, "30 morceaux maximum.");
+  const t = await getTrack(Number(deezerId));
+  if (!t) throw new GameError(400, "Ce morceau n'a pas d'extrait sur Deezer, choisis-en un autre.");
+  await store().insertPick({
+    id: randomUUID(),
+    room_id: room.id,
+    person_id: me.person_id,
+    deezer_id: t.id,
+    title: t.title,
+    artist: t.artist,
+    album: t.album,
+    cover: t.cover,
+    created_at: nowIso(),
+  });
+  await store().updateRoom(room.id, {});
+}
+
+export async function removePick(code: string, token: string | null, pickId: string) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireStatus(room, "lobby");
+  await store().deletePick(room.id, pickId, me.person_id);
+  await store().updateRoom(room.id, {});
+}
+
+// ---------------------------------------------------------------------------
+// Tirage des morceaux
+
+/** Personnes qui peuvent fournir des morceaux : bibliothèque importée ou morceaux choisis à la main. */
+function contributors(room: RoomRow, picks: PickRow[]): string[] {
+  const libs = new Set(getPersons().filter((p) => p.libraryCount > 0).map((p) => p.id));
+  const withPicks = new Set(picks.map((p) => p.person_id));
+  return room.present_persons.filter((p) => libs.has(p) || withPicks.has(p));
+}
+
+function hashSeed(s: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return h >>> 0;
+}
+
+/** Ordre aléatoire mais reproductible : chaque appel de préparation retrouve le même tirage. */
+function seededOrder(n: number, seed: string): number[] {
+  let a = hashSeed(seed) || 1;
+  const rand = () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const order = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [order[i], order[j]] = [order[j], order[i]];
+  }
+  return order;
+}
+
+function shuffle<T>(list: T[]): T[] {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+export async function startGame(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  requireStatus(room, "lobby");
+  const picks = await store().listPicks(room.id);
+  if (contributors(room, picks).length === 0) {
+    throw new GameError(400, "Personne n'a de morceaux : importe des bibliothèques ou ajoute des morceaux à la main.");
+  }
+  await store().resetGame(room.id);
+  const prep: PrepState = { target: room.settings.tracksPerPerson, cursor: {}, exhausted: [], picksImported: false };
+  const ok = await store().transitionRoom(room.id, "lobby", { status: "preparing", prep, notes: [], current_index: 0 });
+  if (!ok) throw new GameError(409, "La partie est déjà lancée.");
+}
+
+const CACHE_RETRY_MS = 7 * 24 * 3600_000;
+
+function cacheKeyFor(t: LibraryTrack): string {
+  if (t.deezerId) return `id:${t.deezerId}`;
+  if (t.isrc) return `isrc:${t.isrc}`;
+  return `q:${trackKey(t.title, t.artist)}`;
+}
+
+/** Correspondance Deezer avec cache. Vérifie toujours que l'extrait existe encore. */
+async function resolveWithCache(t: LibraryTrack): Promise<DeezerTrack | null> {
+  const key = cacheKeyFor(t);
+  const cached = (await store().cacheGet([key])).get(key);
+  if (cached) {
+    const fresh = Date.now() - Date.parse(cached.checked_at) < CACHE_RETRY_MS;
+    if (cached.deezer_id === null && fresh) return null;
+    if (cached.deezer_id !== null) {
+      const track = await getTrack(cached.deezer_id);
+      if (track) return track;
+    }
+  }
+  const track = await resolveLibraryTrack(t);
+  await store().cachePut([
+    {
+      key,
+      deezer_id: track?.id ?? null,
+      title: track?.title ?? t.title,
+      artist: track?.artist ?? t.artist,
+      album: track?.album ?? "",
+      cover: track?.cover ?? null,
+      checked_at: nowIso(),
+    },
+  ]);
+  return track;
+}
+
+/** Toutes les personnes présentes qui possèdent ce morceau (bibliothèque ou choix manuels). */
+function findOwners(room: RoomRow, picks: PickRow[], keys: string[], deezerId: number, isrc?: string): string[] {
+  const owners = new Set<string>();
+  for (const p of room.present_persons) {
+    const lib = libraryKeys(p);
+    if (keys.some((k) => lib.has(k)) || lib.has(`dz:${deezerId}`) || (isrc && lib.has(`isrc:${isrc}`))) owners.add(p);
+  }
+  for (const pick of picks) {
+    if (pick.deezer_id === deezerId || keys.includes(trackKey(pick.title, pick.artist))) owners.add(pick.person_id);
+  }
+  return [...owners];
+}
+
+/**
+ * Une étape de préparation (quelques secondes max, pour rester compatible avec
+ * des fonctions serverless). Le navigateur de l'hôte rappelle tant que ce n'est pas fini.
+ * Si un morceau est introuvable ou sans extrait, on en tire un autre chez la même personne.
+ */
+export async function prepareStep(code: string, token: string | null): Promise<{ done: boolean }> {
+  let room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  if (room.status !== "preparing") return { done: room.status !== "lobby" };
+  const s = store();
+  const prep = room.prep!;
+  const target = prep.target;
+  const deadline = Date.now() + 6000;
+
+  const picks = (await s.listPicks(room.id)).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const tracks = await s.listTracks(room.id);
+  const usedKeys = new Set(tracks.map((t) => t.dedupe_key));
+  const usedIds = new Set(tracks.map((t) => t.deezer_id));
+  const found: Record<string, number> = {};
+  for (const t of tracks) found[t.drawn_for] = (found[t.drawn_for] ?? 0) + 1;
+  const people = contributors(room, picks);
+
+  const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
+    if (usedIds.has(dz.id) || usedKeys.has(key)) return;
+    usedIds.add(dz.id);
+    usedKeys.add(key);
+    const owners = new Set(findOwners(room, picks, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
+    owners.add(personId);
+    const row: TrackRow = {
+      id: randomUUID(),
+      room_id: room.id,
+      drawn_for: personId,
+      owners: [...owners],
+      dedupe_key: key,
+      deezer_id: dz.id,
+      title: dz.title,
+      artist: dz.artist,
+      album: dz.album,
+      cover: dz.cover,
+      position: null,
+      status: "pending",
+      starts_at: null,
+      created_at: nowIso(),
+    };
+    if (await s.insertTrack(row)) found[personId] = (found[personId] ?? 0) + 1;
+  };
+
+  // 1. Morceaux choisis à la main.
+  if (!prep.picksImported) {
+    for (const pick of picks) {
+      if ((found[pick.person_id] ?? 0) >= target) continue;
+      await insert(
+        pick.person_id,
+        { id: pick.deezer_id, title: pick.title, artist: pick.artist, album: pick.album, cover: pick.cover, preview: "" },
+        trackKey(pick.title, pick.artist),
+      );
+    }
+    prep.picksImported = true;
+  }
+
+  // 2. Tirage dans les bibliothèques, une personne après l'autre.
+  const withLibrary = people.filter((p) => getLibrary(p).length > 0);
+  const tryNext = async (personId: string) => {
+    const lib = getLibrary(personId);
+    const order = seededOrder(lib.length, `${room.id}:${personId}`);
+    let cursor = prep.cursor[personId] ?? 0;
+    while (cursor < lib.length) {
+      const cand = lib[order[cursor++]];
+      const key = trackKey(cand.title, cand.artist);
+      if (usedKeys.has(key)) continue;
+      prep.cursor[personId] = cursor;
+      const dz = await resolveWithCache(cand);
+      if (dz) await insert(personId, dz, key, cand.isrc);
+      return;
+    }
+    prep.cursor[personId] = cursor;
+    if (!prep.exhausted.includes(personId)) prep.exhausted.push(personId);
+  };
+
+  for (;;) {
+    const needing = withLibrary.filter((p) => (found[p] ?? 0) < target && !prep.exhausted.includes(p));
+    if (needing.length === 0) break;
+    await Promise.all(needing.map(tryNext));
+    await s.updateRoom(room.id, { prep });
+    if (Date.now() > deadline) return { done: false };
+  }
+  await s.updateRoom(room.id, { prep });
+
+  // 3. Finalisation : même nombre de morceaux pour chacun, puis on les mélange.
+  room = await loadRoom(code);
+  const all = (await s.listTracks(room.id)).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const byPerson = new Map<string, TrackRow[]>();
+  for (const t of all) byPerson.set(t.drawn_for, [...(byPerson.get(t.drawn_for) ?? []), t]);
+  const persons = getPersons();
+  const nameOf = (id: string) => persons.find((p) => p.id === id)?.name ?? id;
+  const notes: string[] = [];
+  const empty = people.filter((p) => !byPerson.get(p)?.length);
+  if (empty.length) {
+    notes.push(`${empty.map(nameOf).join(", ")} : aucun morceau trouvable sur Deezer, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
+  }
+  const counts = [...byPerson.values()].map((l) => l.length);
+  if (counts.length === 0) {
+    await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: ["Aucun morceau trouvé sur Deezer."] });
+    return { done: true };
+  }
+  const k = Math.min(target, ...counts);
+  if (k < target) {
+    const short = [...byPerson.entries()].filter(([, l]) => l.length === k).map(([p]) => nameOf(p));
+    notes.push(`Seulement ${k} morceau${k > 1 ? "x" : ""} trouvé${k > 1 ? "s" : ""} pour ${short.join(", ")} : ${k} par personne pour rester équitable.`);
+  }
+  const keep = new Map<string, TrackRow[]>();
+  const drop: string[] = [];
+  for (const [p, list] of byPerson) {
+    keep.set(p, shuffle(list.slice(0, k)));
+    drop.push(...list.slice(k).map((t) => t.id));
+  }
+  await s.deleteTracks(drop);
+
+  // Ordre de passage : à chaque tour, un morceau de chaque personne, dans un ordre aléatoire,
+  // sans que la même personne passe deux fois de suite.
+  const order: TrackRow[] = [];
+  for (let round = 0; round < k; round++) {
+    const ids = shuffle([...keep.keys()]);
+    if (order.length && ids.length > 1 && ids[0] === order[order.length - 1].drawn_for) ids.push(ids.shift()!);
+    for (const id of ids) order.push(keep.get(id)![round]);
+  }
+  for (let i = 0; i < order.length; i++) {
+    await s.updateTrack(order[i].id, {
+      position: i,
+      ...(i === 0 ? { status: "voting" as const, starts_at: Date.now() + START_DELAY_MS } : {}),
+    });
+  }
+  await s.transitionRoom(room.id, "preparing", { status: "playing", current_index: 0, notes, prep });
+  return { done: true };
+}
+
+// ---------------------------------------------------------------------------
+// Partie
+
+async function currentTrack(room: RoomRow): Promise<{ track: TrackRow | null; positioned: TrackRow[] }> {
+  const positioned = (await store().listTracks(room.id))
+    .filter((t) => t.position !== null)
+    .sort((a, b) => a.position! - b.position!);
+  return { track: positioned[room.current_index] ?? null, positioned };
+}
+
+async function reveal(room: RoomRow, track: TrackRow) {
+  const s = store();
+  const won = await s.transitionTrack(track.id, "voting", { status: "revealed" });
+  if (!won) return;
+  const votes = (await s.listVotes(room.id)).filter((v) => v.track_id === track.id);
+  await s.setVotePoints(scoreTrack(votes, track.owners).map(({ id, points }) => ({ id, points })));
+  await s.updateRoom(room.id, {});
+}
+
+/** Quand tout le monde a voté, les résultats tombent. */
+async function maybeAutoReveal(room: RoomRow) {
+  const { track } = await currentTrack(room);
+  if (!track || track.status !== "voting") return;
+  const [players, votes] = await Promise.all([store().listPlayers(room.id), store().listVotes(room.id)]);
+  const voted = new Set(votes.filter((v) => v.track_id === track.id).map((v) => v.player_id));
+  if (players.length > 0 && players.every((p) => voted.has(p.id))) await reveal(room, track);
+}
+
+export async function vote(code: string, token: string | null, body: { trackId?: unknown; personId?: unknown }) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireStatus(room, "playing");
+  const { track, positioned } = await currentTrack(room);
+  if (!track || track.id !== body.trackId) throw new GameError(409, "Ce morceau est déjà passé.");
+  if (track.status !== "voting") throw new GameError(409, "Les votes sont fermés pour ce morceau.");
+  const personId = String(body.personId ?? "");
+  const candidates = new Set(positioned.map((t) => t.drawn_for));
+  if (!candidates.has(personId)) throw new GameError(400, "Vote invalide.");
+  const row: VoteRow = {
+    id: randomUUID(),
+    room_id: room.id,
+    track_id: track.id,
+    player_id: me.id,
+    voted_person: personId,
+    points: null,
+    created_at: nowIso(),
+  };
+  await store().upsertVote(row);
+  await store().updateRoom(room.id, {});
+  await maybeAutoReveal(room);
+}
+
+export async function forceReveal(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  requireStatus(room, "playing");
+  const { track } = await currentTrack(room);
+  if (track) await reveal(room, track);
+}
+
+export async function nextTrack(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  requireStatus(room, "playing");
+  const { track, positioned } = await currentTrack(room);
+  if (track?.status === "voting") await reveal(room, track);
+  const idx = room.current_index + 1;
+  if (idx >= positioned.length) {
+    await store().transitionRoom(room.id, "playing", { status: "finished" });
+    return;
+  }
+  const next = positioned[idx];
+  const won = await store().transitionTrack(next.id, "pending", { status: "voting", starts_at: Date.now() + START_DELAY_MS });
+  if (won) await store().updateRoom(room.id, { current_index: idx });
+}
+
+export async function restart(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  requireStatus(room, "finished", "playing", "preparing");
+  await store().resetGame(room.id);
+  for (const p of await store().listPlayers(room.id)) await store().updatePlayer(p.id, { ready: false });
+  await store().updateRoom(room.id, { status: "lobby", prep: null, notes: [], current_index: 0 });
+}
+
+/** Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent). */
+export async function previewFor(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  await auth(room, token);
+  requireStatus(room, "playing");
+  const { track } = await currentTrack(room);
+  if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  const fresh = await getTrack(track.deezer_id);
+  return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at };
+}
+
+// ---------------------------------------------------------------------------
+// État envoyé aux navigateurs. Le propriétaire d'un morceau n'y figure
+// qu'une fois le morceau révélé.
+
+export async function getState(code: string, token: string | null): Promise<RoomState> {
+  const room = await loadRoom(code);
+  const s = store();
+  const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
+  const me = token ? (players.find((p) => p.token === token) ?? null) : null;
+  const persons = getPersons();
+  const presentPersons = room.present_persons
+    .map((id) => persons.find((p) => p.id === id))
+    .filter((p): p is NonNullable<typeof p> => Boolean(p));
+
+  const pickCounts: Record<string, number> = {};
+  for (const p of picks) pickCounts[p.person_id] = (pickCounts[p.person_id] ?? 0) + 1;
+
+  let candidates = contributors(room, picks);
+  let round: RoomState["round"] = null;
+  let recap: RoomState["recap"] = null;
+  let prepView: RoomState["prep"] = null;
+
+  if (room.status === "preparing" && room.prep) {
+    const tracks = await s.listTracks(room.id);
+    const found: Record<string, number> = {};
+    for (const t of tracks) found[t.drawn_for] = (found[t.drawn_for] ?? 0) + 1;
+    prepView = { target: room.prep.target, found, exhausted: room.prep.exhausted };
+  }
+
+  if (room.status === "playing" || room.status === "finished") {
+    const { track, positioned } = await currentTrack(room);
+    candidates = room.present_persons.filter((p) => positioned.some((t) => t.drawn_for === p));
+    if (track && room.status === "playing" && me) {
+      const trackVotes = votes.filter((v) => v.track_id === track.id);
+      const revealed = track.status === "revealed";
+      round = {
+        index: room.current_index,
+        total: positioned.length,
+        trackId: track.id,
+        status: track.status,
+        startsAt: track.starts_at,
+        myVote: trackVotes.find((v) => v.player_id === me.id)?.voted_person ?? null,
+        votedPlayerIds: room.settings.showVoteCount || revealed ? trackVotes.map((v) => v.player_id) : undefined,
+        reveal: revealed
+          ? {
+              title: track.title,
+              artist: track.artist,
+              album: track.album,
+              cover: track.cover,
+              owners: track.owners,
+              votes: trackVotes.map((v) => ({ playerId: v.player_id, personId: v.voted_person, points: v.points ?? 0 })),
+            }
+          : undefined,
+      };
+    }
+    if (room.status === "finished") {
+      recap = candidates.map((personId) => ({
+        personId,
+        tracks: positioned
+          .filter((t) => t.owners.includes(personId))
+          .map((t) => ({
+            title: t.title,
+            artist: t.artist,
+            cover: t.cover,
+            foundBy: votes.filter((v) => v.track_id === t.id && t.owners.includes(v.voted_person)).map((v) => v.player_id),
+          })),
+      }));
+    }
+  }
+
+  // Seuls les votes déjà notés (morceaux révélés) comptent dans le classement.
+  const scores = players.map((p) => {
+    const mine = votes.filter((v) => v.player_id === p.id && v.points !== null);
+    return { playerId: p.id, points: mine.reduce((n, v) => n + (v.points ?? 0), 0), correct: mine.filter((v) => (v.points ?? 0) > 0).length };
+  });
+
+  return {
+    serverNow: Date.now(),
+    version: Date.parse(room.updated_at),
+    realtime: supabaseConfigured(),
+    code: room.code,
+    status: room.status,
+    settings: room.settings,
+    presentPersons,
+    players: players
+      .sort((a, b) => a.joined_at.localeCompare(b.joined_at))
+      .map((p) => ({ id: p.id, pseudo: p.pseudo, personId: p.person_id, isHost: p.id === room.host_player_id, ready: p.ready })),
+    takenPersons: players.map((p) => p.person_id),
+    me: me ? { playerId: me.id, personId: me.person_id, pseudo: me.pseudo, isHost: me.id === room.host_player_id } : null,
+    myPicks: me
+      ? picks.filter((p) => p.person_id === me.person_id).map((p) => ({ id: p.id, title: p.title, artist: p.artist, cover: p.cover }))
+      : [],
+    pickCounts,
+    candidates,
+    notes: room.notes,
+    prep: prepView,
+    round,
+    scores,
+    recap,
+  };
+}

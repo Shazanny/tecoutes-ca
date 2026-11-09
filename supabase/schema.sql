@@ -1,0 +1,122 @@
+-- Schéma Supabase de « Qui écoute ça ? »
+-- À coller dans Supabase > SQL Editor > New query, puis « Run ».
+-- On peut le relancer sans risque : il ne recrée que ce qui manque.
+--
+-- Sécurité : RLS activé partout, aucune politique pour les tables de jeu.
+-- Seul le serveur (clé service_role) peut les lire, donc le propriétaire
+-- d'un morceau n'est jamais lisible depuis le navigateur.
+-- La seule table lisible publiquement est room_signals (code + numéro de version),
+-- qui sert au temps réel : quand elle change, les navigateurs redemandent l'état au serveur.
+
+create table if not exists rooms (
+  id uuid primary key,
+  code text not null unique,
+  host_player_id uuid,
+  status text not null check (status in ('lobby', 'preparing', 'playing', 'finished')),
+  present_persons text[] not null default '{}',
+  settings jsonb not null,
+  prep jsonb,
+  notes text[] not null default '{}',
+  current_index int not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists players (
+  id uuid primary key,
+  room_id uuid not null references rooms(id) on delete cascade,
+  token text not null unique,
+  pseudo text not null,
+  person_id text not null,
+  ready boolean not null default false,
+  joined_at timestamptz not null default now(),
+  unique (room_id, person_id)
+);
+
+create table if not exists picks (
+  id uuid primary key,
+  room_id uuid not null references rooms(id) on delete cascade,
+  person_id text not null,
+  deezer_id bigint not null,
+  title text not null,
+  artist text not null,
+  album text not null default '',
+  cover text,
+  created_at timestamptz not null default now(),
+  unique (room_id, person_id, deezer_id)
+);
+
+create table if not exists tracks (
+  id uuid primary key,
+  room_id uuid not null references rooms(id) on delete cascade,
+  drawn_for text not null,
+  owners text[] not null,
+  dedupe_key text not null,
+  deezer_id bigint not null,
+  title text not null,
+  artist text not null,
+  album text not null default '',
+  cover text,
+  position int,
+  status text not null check (status in ('pending', 'voting', 'revealed')),
+  starts_at bigint,
+  created_at timestamptz not null default now(),
+  -- Pas de doublon dans une même partie.
+  unique (room_id, deezer_id),
+  unique (room_id, dedupe_key)
+);
+
+create table if not exists votes (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references rooms(id) on delete cascade,
+  track_id uuid not null references tracks(id) on delete cascade,
+  player_id uuid not null references players(id) on delete cascade,
+  voted_person text not null,
+  points int,
+  created_at timestamptz not null default now(),
+  unique (track_id, player_id)
+);
+
+-- Correspondances Deezer déjà trouvées (accélère les parties suivantes).
+create table if not exists deezer_cache (
+  key text primary key,
+  deezer_id bigint,
+  title text not null default '',
+  artist text not null default '',
+  album text not null default '',
+  cover text,
+  checked_at timestamptz not null default now()
+);
+
+create table if not exists room_signals (
+  code text primary key,
+  version bigint not null default 0
+);
+
+create index if not exists players_room_idx on players(room_id);
+create index if not exists tracks_room_idx on tracks(room_id);
+create index if not exists votes_room_idx on votes(room_id);
+create index if not exists picks_room_idx on picks(room_id);
+create index if not exists rooms_status_idx on rooms(status, updated_at);
+
+alter table rooms enable row level security;
+alter table players enable row level security;
+alter table picks enable row level security;
+alter table tracks enable row level security;
+alter table votes enable row level security;
+alter table deezer_cache enable row level security;
+alter table room_signals enable row level security;
+
+drop policy if exists "lecture publique des signaux" on room_signals;
+create policy "lecture publique des signaux" on room_signals for select to anon, authenticated using (true);
+
+-- Temps réel : diffuser les changements de room_signals.
+do $$
+begin
+  if not exists (
+    select 1 from pg_publication_tables
+    where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'room_signals'
+  ) then
+    alter publication supabase_realtime add table room_signals;
+  end if;
+end $$;

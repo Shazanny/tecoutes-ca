@@ -1,0 +1,157 @@
+// Stockage Supabase (Postgres). Utilisé quand NEXT_PUBLIC_SUPABASE_URL et
+// SUPABASE_SERVICE_ROLE_KEY sont définis. La clé service_role reste côté serveur.
+
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import type { CacheRow, RoomPatch, Store } from "./types";
+
+let client: SupabaseClient | null = null;
+
+function db(): SupabaseClient {
+  if (!client) {
+    client = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
+  }
+  return client;
+}
+
+function check<T>(res: { data: T; error: { message: string; code?: string } | null }): T {
+  if (res.error) throw new Error(`Supabase : ${res.error.message}`);
+  return res.data;
+}
+
+function many<T>(res: { data: T[] | null; error: { message: string } | null }): T[] {
+  if (res.error) throw new Error(`Supabase : ${res.error.message}`);
+  return res.data ?? [];
+}
+
+const isUniqueViolation = (e: { code?: string } | null) => e?.code === "23505";
+
+/** Prévient les navigateurs abonnés en temps réel qu'un salon a changé. */
+async function signal(roomId: string) {
+  const room = check(await db().from("rooms").select("code").eq("id", roomId).maybeSingle());
+  if (room) await db().from("room_signals").upsert({ code: room.code, version: Date.now() });
+}
+
+async function signalByCode(code: string) {
+  await db().from("room_signals").upsert({ code, version: Date.now() });
+}
+
+const nowIso = () => new Date().toISOString();
+
+export const supabaseStore: Store = {
+  kind: "supabase",
+
+  async createRoom(row) {
+    check(await db().from("rooms").insert(row));
+    await signalByCode(row.code);
+  },
+  async getRoom(code) {
+    return check(await db().from("rooms").select("*").eq("code", code).maybeSingle());
+  },
+  async listOpenRooms(since) {
+    return many(await db().from("rooms").select("*").eq("status", "lobby").gte("updated_at", since));
+  },
+  async updateRoom(id, patch: RoomPatch) {
+    check(await db().from("rooms").update({ ...patch, updated_at: nowIso() }).eq("id", id));
+    await signal(id);
+  },
+  async transitionRoom(id, from, patch) {
+    const rows = many(
+      await db().from("rooms").update({ ...patch, updated_at: nowIso() }).eq("id", id).eq("status", from).select("id"),
+    );
+    if (rows.length) await signal(id);
+    return rows.length > 0;
+  },
+  async deleteOldRooms(before) {
+    // Les joueurs, morceaux et votes partent avec (ON DELETE CASCADE).
+    check(await db().from("rooms").delete().lt("updated_at", before));
+  },
+
+  async listPlayers(roomId) {
+    return many(await db().from("players").select("*").eq("room_id", roomId).order("joined_at"));
+  },
+  async getPlayerByToken(roomId, token) {
+    return check(await db().from("players").select("*").eq("room_id", roomId).eq("token", token).maybeSingle());
+  },
+  async insertPlayer(row) {
+    const res = await db().from("players").insert(row);
+    if (isUniqueViolation(res.error)) return false;
+    check(res);
+    await signal(row.room_id);
+    return true;
+  },
+  async updatePlayer(id, patch) {
+    const rows = many(await db().from("players").update(patch).eq("id", id).select("room_id"));
+    if (rows[0]) await signal(rows[0].room_id);
+  },
+  async deletePlayer(id) {
+    const rows = many(await db().from("players").delete().eq("id", id).select("room_id"));
+    if (rows[0]) await signal(rows[0].room_id);
+  },
+
+  async listPicks(roomId) {
+    return many(await db().from("picks").select("*").eq("room_id", roomId).order("created_at"));
+  },
+  async insertPick(row) {
+    const res = await db().from("picks").insert(row);
+    if (isUniqueViolation(res.error)) return false;
+    check(res);
+    await signal(row.room_id);
+    return true;
+  },
+  async deletePick(roomId, id, personId) {
+    check(await db().from("picks").delete().eq("room_id", roomId).eq("id", id).eq("person_id", personId));
+    await signal(roomId);
+  },
+
+  async listTracks(roomId) {
+    return many(await db().from("tracks").select("*").eq("room_id", roomId).order("created_at"));
+  },
+  async insertTrack(row) {
+    const res = await db().from("tracks").insert(row);
+    if (isUniqueViolation(res.error)) return false;
+    check(res);
+    return true;
+  },
+  async updateTrack(id, patch) {
+    check(await db().from("tracks").update(patch).eq("id", id));
+  },
+  async transitionTrack(id, from, patch) {
+    const rows = many(await db().from("tracks").update(patch).eq("id", id).eq("status", from).select("room_id"));
+    if (rows[0]) await signal(rows[0].room_id);
+    return rows.length > 0;
+  },
+  async deleteTracks(ids) {
+    if (ids.length) check(await db().from("tracks").delete().in("id", ids));
+  },
+  async resetGame(roomId) {
+    check(await db().from("tracks").delete().eq("room_id", roomId));
+  },
+
+  async listVotes(roomId) {
+    return many(await db().from("votes").select("*").eq("room_id", roomId).order("created_at"));
+  },
+  async upsertVote(row) {
+    // Sans l'id : à l'insertion Postgres en génère un, à la mise à jour on garde l'ancien.
+    const { id: _id, ...rest } = row;
+    void _id;
+    check(await db().from("votes").upsert(rest, { onConflict: "track_id,player_id" }).select("id"));
+    await signal(row.room_id);
+  },
+  async setVotePoints(points) {
+    await Promise.all(points.map((p) => db().from("votes").update({ points: p.points }).eq("id", p.id)));
+  },
+
+  async cacheGet(keys) {
+    const out = new Map<string, CacheRow>();
+    for (let i = 0; i < keys.length; i += 200) {
+      const rows = many(await db().from("deezer_cache").select("*").in("key", keys.slice(i, i + 200)));
+      for (const r of rows as CacheRow[]) out.set(r.key, r);
+    }
+    return out;
+  },
+  async cachePut(rows) {
+    if (rows.length) check(await db().from("deezer_cache").upsert(rows));
+  },
+};
