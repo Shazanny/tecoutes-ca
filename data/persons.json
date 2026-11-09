@@ -1,0 +1,8 @@
+[
+  { "id": "lenny", "name": "Lenny", "avatar": null },
+  { "id": "hamza", "name": "Hamza", "avatar": "/avatars/hamza.jpg" },
+  { "id": "thomas", "name": "Thomas", "avatar": "/avatars/thomas.png" },
+  { "id": "evan", "name": "Evan", "avatar": null },
+  { "id": "shaleena", "name": "Shaleena", "avatar": null },
+  { "id": "wylan", "name": "Wylan", "avatar": null }
+]
