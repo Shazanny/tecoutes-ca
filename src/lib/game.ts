@@ -118,6 +118,7 @@ export async function createRoom(body: {
     settings: cleanSettings(body.settings),
     prep: null,
     notes: [],
+    played: [],
     current_index: 0,
     created_at: nowIso(),
     updated_at: nowIso(),
@@ -295,7 +296,14 @@ export async function startGame(code: string, token: string | null) {
     throw new GameError(400, "Personne n'a de morceaux : importe des bibliothèques ou ajoute des morceaux à la main.");
   }
   await store().resetGame(room.id);
-  const prep: PrepState = { target: room.settings.tracksPerPerson, cursor: {}, exhausted: [], picksImported: false };
+  const prep: PrepState = {
+    target: room.settings.tracksPerPerson,
+    seed: randomUUID(),
+    cursor: {},
+    relaxed: [],
+    exhausted: [],
+    picksImported: false,
+  };
   const ok = await store().transitionRoom(room.id, "lobby", { status: "preparing", prep, notes: [], current_index: 0 });
   if (!ok) throw new GameError(409, "La partie est déjà lancée.");
 }
@@ -370,6 +378,10 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const found: Record<string, number> = {};
   for (const t of tracks) found[t.drawn_for] = (found[t.drawn_for] ?? 0) + 1;
   const people = contributors(room, picks);
+  // Morceaux déjà joués dans les parties précédentes de ce salon : on les évite.
+  const played = new Set(room.played ?? []);
+  const relaxed = (prep.relaxed ??= []);
+  const alreadyPlayed = (key: string, deezerId: number) => played.has(key) || played.has(`dz:${deezerId}`);
 
   const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
@@ -398,7 +410,10 @@ export async function prepareStep(code: string, token: string | null): Promise<{
 
   // 1. Morceaux choisis à la main.
   if (!prep.picksImported) {
-    for (const pick of picks) {
+    // Les morceaux pas encore joués d'abord, dans un ordre différent à chaque partie.
+    const fresh = shuffle(picks.filter((p) => !alreadyPlayed(trackKey(p.title, p.artist), p.deezer_id)));
+    const replays = shuffle(picks.filter((p) => alreadyPlayed(trackKey(p.title, p.artist), p.deezer_id)));
+    for (const pick of [...fresh, ...replays]) {
       if ((found[pick.person_id] ?? 0) >= target) continue;
       await insert(
         pick.person_id,
@@ -413,15 +428,24 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const withLibrary = people.filter((p) => getLibrary(p).length > 0);
   const tryNext = async (personId: string) => {
     const lib = getLibrary(personId);
-    const order = seededOrder(lib.length, `${room.id}:${personId}`);
+    // Graine propre à cette partie : « Rejouer » donne un nouveau tirage.
+    const order = seededOrder(lib.length, `${prep.seed ?? room.id}:${personId}`);
+    const allowReplays = relaxed.includes(personId);
     let cursor = prep.cursor[personId] ?? 0;
     while (cursor < lib.length) {
       const cand = lib[order[cursor++]];
       const key = trackKey(cand.title, cand.artist);
       if (usedKeys.has(key)) continue;
+      if (!allowReplays && (played.has(key) || (cand.deezerId && played.has(`dz:${cand.deezerId}`)))) continue;
       prep.cursor[personId] = cursor;
       const dz = await resolveWithCache(cand);
-      if (dz) await insert(personId, dz, key, cand.isrc);
+      if (dz && (allowReplays || !alreadyPlayed(key, dz.id))) await insert(personId, dz, key, cand.isrc);
+      return;
+    }
+    if (!allowReplays && played.size > 0) {
+      // Plus assez de morceaux inédits : 2e passage en acceptant ceux déjà joués.
+      relaxed.push(personId);
+      prep.cursor[personId] = 0;
       return;
     }
     prep.cursor[personId] = cursor;
@@ -568,9 +592,14 @@ export async function restart(code: string, token: string | null) {
   const me = await auth(room, token);
   requireHost(room, me);
   requireStatus(room, "finished", "playing", "preparing");
+  // On retient les morceaux réellement entendus pour ne pas les retirer à la partie suivante.
+  const heard = (await store().listTracks(room.id)).filter((t) => t.position !== null && t.status !== "pending");
+  const played = [
+    ...new Set([...(room.played ?? []), ...heard.flatMap((t) => [t.dedupe_key, trackKey(t.title, t.artist), `dz:${t.deezer_id}`])]),
+  ].slice(-6000);
   await store().resetGame(room.id);
   for (const p of await store().listPlayers(room.id)) await store().updatePlayer(p.id, { ready: false });
-  await store().updateRoom(room.id, { status: "lobby", prep: null, notes: [], current_index: 0 });
+  await store().updateRoom(room.id, { status: "lobby", prep: null, notes: [], played, current_index: 0 });
 }
 
 /** Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent). */

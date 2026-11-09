@@ -2,8 +2,12 @@ import type { RoomStatus, Settings, TrackStatus } from "../types";
 
 export type PrepState = {
   target: number;
+  /** Graine du tirage, nouvelle à chaque partie (sinon « Rejouer » retirerait les mêmes morceaux). */
+  seed?: string;
   /** Nombre de candidats déjà essayés dans la bibliothèque de chaque personne. */
   cursor: Record<string, number>;
+  /** Personnes qui n'ont plus assez de morceaux inédits : on les autorise à repasser des morceaux déjà joués. */
+  relaxed?: string[];
   exhausted: string[];
   picksImported: boolean;
 };
@@ -17,6 +21,8 @@ export type RoomRow = {
   settings: Settings;
   prep: PrepState | null;
   notes: string[];
+  /** Morceaux déjà joués dans ce salon (clés titre|artiste et "dz:<id>"), évités aux parties suivantes. */
+  played?: string[];
   current_index: number;
   created_at: string;
   updated_at: string;

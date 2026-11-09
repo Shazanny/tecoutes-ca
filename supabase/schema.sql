@@ -17,10 +17,14 @@ create table if not exists rooms (
   settings jsonb not null,
   prep jsonb,
   notes text[] not null default '{}',
+  -- Morceaux déjà joués dans ce salon, évités quand on rejoue.
+  played text[] not null default '{}',
   current_index int not null default 0,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+-- Pour une base créée avec une version précédente du schéma.
+alter table rooms add column if not exists played text[] not null default '{}';
 
 create table if not exists players (
   id uuid primary key,
