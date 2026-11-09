@@ -3,24 +3,35 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "predev": "npm run normalize",
+    "dev": "node scripts/serve.mjs",
+    "prebuild": "npm run normalize",
     "build": "next build",
-    "start": "next start",
+    "start": "node scripts/serve.mjs --prod",
+    "partie": "npm run build && npm run start",
+    "normalize": "tsx scripts/normalize.ts",
+    "test:import": "tsx scripts/test-import.ts",
+    "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
     "lint": "eslint"
   },
   "dependencies": {
+    "@supabase/supabase-js": "^2.119.0",
+    "multicast-dns": "^7.2.5",
     "next": "16.4.5",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "server-only": "^0.0.1"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",
+    "@types/multicast-dns": "^7.2.4",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "tailwindcss": "^4",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }

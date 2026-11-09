@@ -1,36 +1,157 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Qui écoute ça ?
 
-## Getting Started
+Jeu musical entre amis, sur navigateur. Le jeu tire au hasard des morceaux dans les bibliothèques
+des personnes présentes et fait écouter un extrait de 30 s. Chacun vote pour dire à qui appartient
+le morceau. Les résultats tombent quand tout le monde a voté, avec un classement à la fin.
 
-First, run the development server:
+Chaque joueur est sur son PC. Un seul PC fait tourner le serveur et les autres s'y connectent
+par le réseau local.
+
+## Lancer une partie
+
+Il faut [Node.js](https://nodejs.org) 20.12 ou plus récent.
 
 ```bash
+npm install
+cp .env.example .env.local   # facultatif : port, Supabase…
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Le terminal affiche les adresses à donner aux autres :
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```
+  Sur ce PC      : http://localhost:4747
+  Sur le réseau  : http://quiecoute.local:4747
+                   http://192.168.1.23:4747   (Wi-Fi)
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Sur le PC qui lance le serveur, ouvrir `http://localhost:4747` puis **Créer un salon**.
+   Cocher les personnes présentes, régler la partie, puis dire qui on est.
+2. Les autres ouvrent `http://quiecoute.local:4747`, ou l'adresse IP si le nom ne marche pas.
+   Le salon apparaît dans **Salons ouverts**. Chacun choisit qui il est dans le menu déroulant
+   et un pseudo, ou coche « Utiliser mon prénom comme pseudo ».
+3. Tout le monde clique sur **Je suis prêt**, ce qui active aussi le son du navigateur.
+   L'hôte clique ensuite sur **Lancer la partie**.
 
-## Learn More
+Pour une partie plus fluide (version optimisée) : `npm run partie`, qui fait un build puis lance le serveur.
 
-To learn more about Next.js, take a look at the following resources:
+Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
+Supabase est facultatif (voir plus bas).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Réseau : si les autres n'arrivent pas à se connecter
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Seul le PC qui lance le serveur est concerné.
 
-## Deploy on Vercel
+- **Même réseau** : tout le monde doit être sur le même wifi ou la même box.
+- **Pare-feu Windows** : ouvrir un PowerShell **en administrateur** dans le dossier du projet,
+  puis lancer `npm run pare-feu`. Le script :
+  - propose de passer le réseau en **Privé** s'il est en Public. Windows bloque Node.js sur
+    les réseaux publics, même avec une règle ouverte ;
+  - ouvre le port **4747** (TCP, le jeu) et le port **5353** (UDP, le nom `quiecoute.local`),
+    uniquement sur les réseaux Privé et Domaine.
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+  Pour faire la même chose à la main : Paramètres > Réseau et Internet > Wi-Fi > ton réseau >
+  « Réseau privé ». Puis, à la première fenêtre « Autoriser l'accès » de Node.js, cocher
+  « Réseaux privés ».
+- **`quiecoute.local` ne répond pas** : utiliser l'adresse IP affichée dans le terminal.
+  Le nom passe par mDNS, que certains réseaux bloquent.
+- **Wifi d'école ou de campus** : ces réseaux isolent souvent les appareils entre eux. Le plus
+  simple est alors un partage de connexion depuis un téléphone, avec tous les PC connectés dessus.
+- **Changer de port** : `PORT=5050` dans `.env.local`, puis relancer le pare-feu avec
+  `powershell -ExecutionPolicy Bypass -File scripts/pare-feu.ps1 -Port 5050`.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Déroulé et points
+
+- **Équité** : l'hôte choisit le nombre de morceaux **par personne**. Tout le monde en a autant,
+  même avec 1 500 titres d'un côté et 150 de l'autre. Si quelqu'un n'a pas assez de morceaux
+  trouvables sur Deezer, le nombre est réduit pour tout le monde, et le salon l'indique.
+- L'ordre est mélangé : un morceau de chaque personne par tour, jamais deux fois de suite la même.
+- Chacun vote, y compris le propriétaire, qui peut voter pour lui-même : il faut se souvenir de
+  ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'aux résultats.
+- **Plusieurs propriétaires** : si le morceau est dans la bibliothèque de plusieurs personnes,
+  voter pour n'importe laquelle compte comme une bonne réponse.
+- **Points** : une bonne réponse rapporte 50 points, plus un bonus de difficulté jusqu'à 50
+  selon la part des joueurs qui se sont trompés. Trouvé par tout le monde : 50. Seul à trouver : 100.
+- Les résultats tombent quand tous les joueurs connectés ont voté. L'hôte peut aussi cliquer sur
+  « Révéler maintenant », puis « Morceau suivant ».
+- **Son** : par défaut, chaque PC joue l'extrait et tous démarrent à la même heure, donnée par le
+  serveur. Dans la même pièce, on peut choisir « Seulement chez l'hôte » pour éviter l'écho.
+- Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation : il n'est
+  visible ni dans la console ni dans l'onglet réseau.
+
+## Bibliothèques des joueurs
+
+```
+data/persons.json            liste des personnes (id, prénom, photo)
+data/players/<id>/*.csv      exports de chaque personne (plusieurs fichiers possibles)
+public/avatars/<id>.png      photos de profil (sinon photo par défaut)
+data/generated/<id>.json     généré : [{ title, artist }], seul fichier lu par le jeu
+```
+
+`npm run normalize` relit les CSV et affiche un résumé par joueur : lignes lues, titres gardés,
+lignes ignorées et pourquoi. Il tourne tout seul avant `npm run dev` et `npm run build`.
+
+Formats reconnus :
+- exports Spotify, Deezer et Apple Music, y compris l'export texte d'Apple Music en UTF-16
+  avec tabulations ;
+- exports YouTube, où l'artiste est retrouvé dans « Artiste - Titre (Official Video) » ;
+- encodages UTF-8, UTF-16 et Windows-1252, avec ou sans BOM ;
+- séparateurs `,` `;` ou tabulation ;
+- virgules et guillemets dans les titres, lignes entièrement entre guillemets ;
+- les colonnes titre et artiste sont repérées par le nom des en-têtes. Les albums, artistes
+  favoris, fichiers importés et doublons sont ignorés.
+
+Quand l'export fournit un code ISRC ou un ID Deezer, il est gardé à côté du titre et de l'artiste
+pour retrouver le morceau exact sur Deezer. Sinon, le jeu fait une recherche souple : accents,
+casse et ponctuation sont ignorés, et le titre **et** l'artiste doivent correspondre.
+
+Ajouter quelqu'un : ajouter une ligne dans `data/persons.json` et créer son dossier dans
+`data/players/`. Une personne sans CSV peut choisir ses morceaux à la main dans le salon
+(recherche dans le catalogue Deezer).
+
+Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans `data/fixtures/`.
+
+## Musique (Deezer, sans compte)
+
+- Recherche via l'API publique Deezer, appelée par le serveur, puisqu'elle n'envoie pas
+  d'en-têtes CORS.
+- Les liens d'extrait expirent : le jeu garde l'ID Deezer et redemande un lien juste avant de jouer.
+- Un morceau introuvable ou sans extrait est remplacé par un autre de la même personne, sans
+  que les autres le voient.
+- Les correspondances trouvées sont mises en cache, ce qui rend les parties suivantes plus rapides.
+- Le filtre `artist:"…"` de la recherche Deezer ne renvoie plus de résultats fiables. Le jeu
+  cherche donc `track:"titre" artiste`, puis en texte libre, et vérifie lui-même le titre et l'artiste.
+
+## Supabase (facultatif)
+
+Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers suffit.
+
+1. Créer un projet gratuit sur [supabase.com](https://supabase.com).
+2. SQL Editor > New query : coller le contenu de `supabase/schema.sql`, puis Run.
+3. Project Settings > API : recopier dans `.env.local` l'URL du projet, la clé publique
+   (`anon` / publishable) et la clé secrète (`service_role` / secret). Voir `.env.example`.
+   La clé secrète reste sur le serveur : ne la partage jamais.
+4. Relancer `npm run dev`. Le jeu utilise Supabase dès que ces clés sont présentes. Les
+   navigateurs sont prévenus en temps réel (table `room_signals`), avec une interrogation
+   lente du serveur en secours.
+
+## Déploiement sur Vercel (plus tard)
+
+Importer le dépôt sur Vercel et ajouter les trois variables Supabase dans les réglages du
+projet. Supabase est obligatoire en ligne : le stockage par fichiers ne fonctionne pas en
+serverless. Le serveur ne garde aucun état en mémoire entre deux requêtes, et la préparation
+des morceaux est découpée en étapes de quelques secondes.
+
+## Commandes
+
+| Commande | Rôle |
+| --- | --- |
+| `npm run dev` | Lance le jeu sur le réseau (`next dev -H 0.0.0.0 -p 4747`) et affiche les adresses |
+| `npm run partie` | Build puis serveur de production, plus fluide |
+| `npm run normalize` | Régénère `data/generated/` depuis les CSV |
+| `npm run test:import` | Teste la lecture des CSV |
+| `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |
+
+## Confidentialité
+
+Le dépôt contient les bibliothèques des joueurs : il doit rester **privé**.
