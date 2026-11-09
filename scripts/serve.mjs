@@ -5,6 +5,7 @@
 // pour que les autres PC n'aient pas à taper l'adresse IP.
 
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { networkInterfaces } from "node:os";
 import { createRequire } from "node:module";
 
@@ -19,6 +20,19 @@ const prod = process.argv.includes("--prod");
 const port = Number(process.env.PORT) || 4747;
 const NAME = "quiecoute.local";
 const VIRTUAL = /vethernet|wsl|hyper-v|virtualbox|vmware|vbox|docker|loopback|bluetooth|default switch/i;
+
+// Port déjà pris ? (le jeu tourne sans doute déjà dans un autre terminal)
+const free = await new Promise((resolve) => {
+  const probe = createServer()
+    .once("error", () => resolve(false))
+    .once("listening", () => probe.close(() => resolve(true)))
+    .listen(port, "0.0.0.0");
+});
+if (!free) {
+  console.error(`\n  Le port ${port} est déjà utilisé : le jeu tourne peut-être déjà dans un autre terminal.`);
+  console.error(`  Ferme-le (Ctrl+C), ou choisis un autre port avec PORT=… dans .env.local.\n`);
+  process.exit(1);
+}
 
 const ips = Object.entries(networkInterfaces())
   .filter(([name]) => !VIRTUAL.test(name))
