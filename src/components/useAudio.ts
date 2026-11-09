@@ -35,6 +35,8 @@ export type AudioEngine = ReturnType<typeof useAudio>;
 export function useAudio() {
   const ref = useRef<HTMLAudioElement | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fade = useRef<number | null>(null);
+  const volumeRef = useRef(0.8);
   const [unlocked, setUnlocked] = useState(false);
   const [blocked, setBlocked] = useState(false);
   const [volume, setVolumeState] = useState(() => {
@@ -65,9 +67,16 @@ export function useAudio() {
 
   useEffect(() => {
     const a = el();
-    a.volume = volume;
+    volumeRef.current = volume;
+    if (fade.current === null) a.volume = volume;
     a.muted = muted;
   }, [volume, muted, el]);
+
+  const cancelFade = useCallback(() => {
+    if (fade.current !== null) cancelAnimationFrame(fade.current);
+    fade.current = null;
+    if (ref.current) ref.current.volume = volumeRef.current;
+  }, []);
 
   const setVolume = useCallback((v: number) => {
     setVolumeState(v);
@@ -93,9 +102,32 @@ export function useAudio() {
   const stop = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = null;
+    cancelFade();
     const a = el();
     a.pause();
-  }, [el]);
+  }, [el, cancelFade]);
+
+  /** Baisse le son progressivement puis coupe (fin de manche, passage au classement). */
+  const fadeOut = useCallback(
+    (ms = 1500) => {
+      const a = el();
+      if (a.paused || fade.current !== null) return;
+      const from = a.volume;
+      const t0 = performance.now();
+      const step = () => {
+        const k = Math.min(1, (performance.now() - t0) / ms);
+        a.volume = from * (1 - k);
+        if (k < 1) fade.current = requestAnimationFrame(step);
+        else {
+          fade.current = null;
+          a.pause();
+          a.volume = volumeRef.current;
+        }
+      };
+      fade.current = requestAnimationFrame(step);
+    },
+    [el],
+  );
 
   /**
    * Joue `url` en démarrant à l'instant serveur `startsAt`.
@@ -105,6 +137,7 @@ export function useAudio() {
     (url: string, startsAt: number, serverNow: () => number) => {
       stop();
       const a = el();
+      a.volume = volumeRef.current;
       a.src = url;
       a.load();
       const begin = () => {
@@ -155,5 +188,5 @@ export function useAudio() {
     [el],
   );
 
-  return { unlock, unlocked, blocked, playAt, stop, replay, resume, volume, setVolume, muted, setMuted };
+  return { unlock, unlocked, blocked, playAt, stop, fadeOut, replay, resume, volume, setVolume, muted, setMuted };
 }

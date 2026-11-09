@@ -62,13 +62,24 @@ create table if not exists tracks (
   album text not null default '',
   cover text,
   position int,
-  status text not null check (status in ('pending', 'voting', 'revealed')),
+  status text not null check (status in ('pending', 'voting', 'revealed', 'scoreboard')),
+  -- Heures (ms) : début de l'extrait, fin du vote, révélation, classement.
   starts_at bigint,
+  vote_ends_at bigint,
+  revealed_at bigint,
+  scoreboard_at bigint,
   created_at timestamptz not null default now(),
   -- Pas de doublon dans une même partie.
   unique (room_id, deezer_id),
   unique (room_id, dedupe_key)
 );
+
+-- Pour une base créée avec une version précédente du schéma.
+alter table tracks add column if not exists vote_ends_at bigint;
+alter table tracks add column if not exists revealed_at bigint;
+alter table tracks add column if not exists scoreboard_at bigint;
+alter table tracks drop constraint if exists tracks_status_check;
+alter table tracks add constraint tracks_status_check check (status in ('pending', 'voting', 'revealed', 'scoreboard'));
 
 create table if not exists votes (
   id uuid primary key default gen_random_uuid(),

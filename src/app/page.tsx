@@ -1,5 +1,7 @@
 "use client";
 
+import { Plus } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -25,25 +27,35 @@ export default function Home() {
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
-      <header className="flex flex-col gap-2">
+      <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="flex flex-col gap-2">
         <Logo />
         <h1 className="text-3xl font-bold tracking-tight">À qui est ce morceau ?</h1>
         <p className="text-muted">
           Un extrait passe, tout le monde devine dans la bibliothèque de qui il se trouve. Des points pour les bonnes réponses, un classement à la fin.
         </p>
-      </header>
+      </motion.header>
 
-      <Link href="/creer" className="btn btn-primary w-full py-3 text-base">
-        Créer un salon
-      </Link>
+      <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.98 }}>
+        <Link href="/creer" className="btn btn-primary w-full py-3 text-base">
+          <Plus size={18} /> Créer un salon
+        </Link>
+      </motion.div>
 
       <section className="card space-y-3">
         <h2 className="font-semibold">Salons ouverts</h2>
         {rooms === null && <p className="text-sm text-muted">Chargement…</p>}
         {rooms?.length === 0 && <p className="text-sm text-muted">Aucun salon pour l&apos;instant. Crée le premier !</p>}
         <ul className="space-y-2">
+          <AnimatePresence initial={false}>
           {rooms?.map((r) => (
-            <li key={r.code} className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 p-3">
+            <motion.li
+              layout
+              key={r.code}
+              initial={{ opacity: 0, y: 8 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, height: 0 }}
+              className="flex items-center gap-3 rounded-lg border border-line bg-surface-2 p-3"
+            >
               <div className="flex -space-x-2">
                 {r.persons.slice(0, 6).map((id) => (
                   <Avatar key={id} person={personOf(id)} size={32} />
@@ -58,8 +70,9 @@ export default function Home() {
               <Link href={`/salon/${r.code}`} className="btn btn-ghost">
                 {getToken(r.code) ? "Reprendre" : "Rejoindre"}
               </Link>
-            </li>
+            </motion.li>
           ))}
+          </AnimatePresence>
         </ul>
       </section>
 

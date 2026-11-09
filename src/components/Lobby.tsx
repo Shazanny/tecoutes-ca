@@ -1,5 +1,7 @@
 "use client";
 
+import { Check, Crown, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api, roomAction } from "@/lib/client";
 import type { RoomState, Settings } from "@/lib/types";
@@ -58,11 +60,18 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
             </span>
           </div>
           <ul className="grid gap-2 sm:grid-cols-2">
-            {state.presentPersons.map((person) => {
+            {state.presentPersons.map((person, i) => {
               const player = state.players.find((p) => p.personId === person.id);
               return (
-                <li key={person.id} className={`flex items-center gap-3 rounded-lg border p-3 ${player ? "border-line bg-surface-2" : "border-dashed border-line"}`}>
-                  <Avatar person={person} size={44} dim={!player} />
+                <motion.li
+                  layout
+                  key={person.id}
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }}
+                  className={`flex items-center gap-3 rounded-lg border p-3 ${player ? "border-line bg-surface-2" : "border-dashed border-line"}`}>
+                  <motion.span key={player ? "on" : "off"} initial={player ? { scale: 0.6 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 400, damping: 15 }}>
+                    <Avatar person={person} size={44} dim={!player} />
+                  </motion.span>
                   <div className="min-w-0 flex-1">
                     {player ? (
                       <PlayerName player={player} person={person} />
@@ -73,18 +82,28 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
                       </span>
                     )}
                   </div>
-                  {player?.isHost && <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-muted">hôte</span>}
-                  {player?.ready && <span className="text-xs font-semibold text-good">prêt</span>}
+                  {player?.isHost && (
+                    <span className="flex items-center gap-1 rounded bg-surface px-1.5 py-0.5 text-xs text-muted" title="Hôte">
+                      <Crown size={12} /> hôte
+                    </span>
+                  )}
+                  <AnimatePresence>
+                    {player?.ready && (
+                      <motion.span initial={{ scale: 0 }} animate={{ scale: 1 }} exit={{ scale: 0 }} className="flex items-center gap-1 text-xs font-semibold text-good">
+                        <Check size={14} strokeWidth={3} /> prêt
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
                   {me.isHost && player && !player.isHost && (
                     <button
                       className="text-muted hover:text-accent"
                       title={`Retirer ${player.pseudo}`}
                       onClick={() => run(() => roomAction(state.code, "kick", { playerId: player.id }))}
                     >
-                      ×
+                      <X size={16} />
                     </button>
                   )}
-                </li>
+                </motion.li>
               );
             })}
           </ul>
@@ -117,9 +136,16 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
             <p className="text-center font-semibold text-good">Tu es prêt, son activé</p>
           ) : (
             <>
-              <button className="btn btn-primary w-full py-3 text-base" onClick={ready} disabled={busy}>
+              <motion.button
+                className="btn btn-primary w-full py-3 text-base"
+                onClick={ready}
+                disabled={busy}
+                animate={{ boxShadow: ["0 0 0 0 rgba(220,38,38,0.55)", "0 0 0 12px rgba(220,38,38,0)"] }}
+                transition={{ duration: 1.6, repeat: Infinity }}
+                whileTap={{ scale: 0.97 }}
+              >
                 Je suis prêt
-              </button>
+              </motion.button>
               <p className="text-center text-xs text-muted">Active aussi le son de ce PC pour la partie.</p>
             </>
           )}

@@ -1,5 +1,6 @@
 "use client";
 
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -9,7 +10,8 @@ import { IdentityForm, identityPayload } from "./IdentityForm";
 import { Lobby } from "./Lobby";
 import { Preparing } from "./Preparing";
 import { Results } from "./Results";
-import { Round } from "./Round";
+import { Stage } from "./game/Stage";
+import { screen } from "./game/shared";
 import { Avatar, ErrorText, Logo, PlayerName } from "./ui";
 import { useAudio } from "./useAudio";
 
@@ -54,17 +56,23 @@ export function RoomClient({ code }: { code: string }) {
       }
     >
       {error && <ErrorText>Connexion au serveur instable… ({error.message})</ErrorText>}
-      {!meInfo ? (
-        <JoinForm state={state} onJoined={refresh} />
-      ) : state.status === "lobby" ? (
-        <Lobby state={state} audio={audio} refresh={refresh} />
-      ) : state.status === "preparing" ? (
-        <Preparing state={state} refresh={refresh} />
-      ) : state.status === "playing" ? (
-        <Round key={state.round?.trackId ?? "none"} state={state} audio={audio} serverNow={serverNow} refresh={refresh} />
-      ) : (
-        <Results state={state} refresh={refresh} />
-      )}
+      <MotionConfig reducedMotion="user">
+        <AnimatePresence mode="wait">
+          <motion.div key={meInfo ? state.status : "join"} {...screen}>
+            {!meInfo ? (
+              <JoinForm state={state} onJoined={refresh} />
+            ) : state.status === "lobby" ? (
+              <Lobby state={state} audio={audio} refresh={refresh} />
+            ) : state.status === "preparing" ? (
+              <Preparing state={state} refresh={refresh} />
+            ) : state.status === "playing" ? (
+              <Stage state={state} audio={audio} serverNow={serverNow} refresh={refresh} />
+            ) : (
+              <Results state={state} refresh={refresh} />
+            )}
+          </motion.div>
+        </AnimatePresence>
+      </MotionConfig>
       {meInfo && !meInfo.isHost && state.status !== "finished" && (
         <button
           className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"

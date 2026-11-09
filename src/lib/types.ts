@@ -9,12 +9,32 @@ export type Settings = {
   showVoteCount: boolean;
   /** "all" : chaque PC joue l'extrait (synchronisé). "host" : seulement le PC de l'hôte. */
   audioMode: AudioMode;
+  /** Temps pour voter, en secondes (0 = pas de limite). */
+  voteSeconds: number;
+  /** Enchaîner tout seul révélation → classement → manche suivante. */
+  autoAdvance: boolean;
 };
 
-export const DEFAULT_SETTINGS: Settings = { tracksPerPerson: 5, showVoteCount: true, audioMode: "all" };
+export const DEFAULT_SETTINGS: Settings = {
+  tracksPerPerson: 5,
+  showVoteCount: true,
+  audioMode: "all",
+  voteSeconds: 30,
+  autoAdvance: true,
+};
+
+export const VOTE_SECONDS_CHOICES = [15, 20, 30, 45, 0] as const;
+
+/** Durées des phases d'une manche (ms). */
+export const TIMING = {
+  intro: 4000,
+  reveal: 9000,
+  scoreboard: 7000,
+} as const;
 
 export type RoomStatus = "lobby" | "preparing" | "playing" | "finished";
-export type TrackStatus = "pending" | "voting" | "revealed";
+/** Une manche : voting (annonce puis vote) → revealed → scoreboard. */
+export type TrackStatus = "pending" | "voting" | "revealed" | "scoreboard";
 
 export type PublicPerson = {
   id: string;
@@ -47,8 +67,14 @@ export type RoundView = {
   total: number;
   trackId: string;
   status: TrackStatus;
-  /** Heure serveur (ms) à laquelle l'extrait démarre. */
+  /** Heure serveur (ms) à laquelle l'extrait démarre (fin de l'annonce de la manche). */
   startsAt: number | null;
+  /** Fin du vote (null = pas de limite). */
+  voteEndsAt: number | null;
+  /** Fin de la phase en cours quand l'enchaînement est automatique (révélation, classement). */
+  phaseEndsAt: number | null;
+  /** Dernière manche de la partie. */
+  isLast: boolean;
   myVote: string | null;
   /** Absent si l'hôte a masqué les votes. */
   votedPlayerIds?: string[];
@@ -61,7 +87,15 @@ export type PrepView = {
   exhausted: string[];
 };
 
-export type ScoreView = { playerId: string; points: number; correct: number };
+export type ScoreView = {
+  playerId: string;
+  points: number;
+  correct: number;
+  /** Bonnes réponses d'affilée (jusqu'à la dernière manche révélée). */
+  streak: number;
+  /** Points gagnés à la manche en cours (0 tant qu'elle n'est pas révélée). */
+  roundPoints: number;
+};
 
 export type RecapView = {
   personId: string;

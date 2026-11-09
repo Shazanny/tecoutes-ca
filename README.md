@@ -72,8 +72,18 @@ Seul le PC qui lance le serveur est concerné.
   voter pour n'importe laquelle compte comme une bonne réponse.
 - **Points** : une bonne réponse rapporte 50 points, plus un bonus de difficulté jusqu'à 50
   selon la part des joueurs qui se sont trompés. Trouvé par tout le monde : 50. Seul à trouver : 100.
-- Les résultats tombent quand tous les joueurs connectés ont voté. L'hôte peut aussi cliquer sur
-  « Révéler maintenant », puis « Morceau suivant ».
+- **Une partie en manches**, comme un quiz :
+  1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1.
+  2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
+     Les résultats tombent dès que tout le monde a voté.
+  3. **Révélation** : la pochette, à qui c'était, la répartition des votes et tes points.
+  4. **Classement** : les places changent en direct, avec les points gagnés et les séries de
+     bonnes réponses.
+  5. Après la dernière manche, le **podium** se dévoile : 3e, 2e, puis 1er.
+- **Enchaînement** : automatique par défaut, sinon c'est l'hôte qui avance. Dans les deux cas,
+  l'hôte peut accélérer (« Révéler maintenant », « Voir le classement », « Manche suivante »).
+- **Rejouer** : « Rejouer avec les mêmes joueurs » refait un tirage et évite les morceaux déjà
+  passés dans ce salon.
 - **Son** : par défaut, chaque PC joue l'extrait et tous démarrent à la même heure, donnée par le
   serveur. Dans la même pièce, on peut choisir « Seulement chez l'hôte » pour éviter l'écho.
 - Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation : il n'est

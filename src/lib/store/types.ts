@@ -66,8 +66,13 @@ export type TrackRow = {
   position: number | null;
   status: TrackStatus;
   starts_at: number | null;
+  vote_ends_at: number | null;
+  revealed_at: number | null;
+  scoreboard_at: number | null;
   created_at: string;
 };
+
+export type TrackTiming = Partial<Pick<TrackRow, "status" | "starts_at" | "vote_ends_at" | "revealed_at" | "scoreboard_at">>;
 
 export type VoteRow = {
   id: string;
@@ -115,8 +120,8 @@ export interface Store {
   listTracks(roomId: string): Promise<TrackRow[]>;
   /** false si le morceau est déjà dans la partie (même ID Deezer ou même clé). */
   insertTrack(row: TrackRow): Promise<boolean>;
-  updateTrack(id: string, patch: Partial<Pick<TrackRow, "position" | "status" | "starts_at">>): Promise<void>;
-  transitionTrack(id: string, from: TrackStatus, patch: Partial<Pick<TrackRow, "status" | "starts_at">>): Promise<boolean>;
+  updateTrack(id: string, patch: TrackTiming & Partial<Pick<TrackRow, "position">>): Promise<void>;
+  transitionTrack(id: string, from: TrackStatus, patch: TrackTiming): Promise<boolean>;
   deleteTracks(ids: string[]): Promise<void>;
   resetGame(roomId: string): Promise<void>;
 

@@ -1,8 +1,10 @@
 "use client";
 
+import { motion } from "motion/react";
 import { useEffect, useRef, useState } from "react";
 import { roomAction } from "@/lib/client";
 import type { RoomState } from "@/lib/types";
+import { Equalizer } from "./game/shared";
 import { Avatar, ErrorText } from "./ui";
 
 /**
@@ -39,7 +41,9 @@ export function Preparing({ state, refresh }: { state: RoomState; refresh: () =>
   return (
     <section className="card mx-auto w-full max-w-lg space-y-4">
       <div>
-        <h2 className="text-xl font-bold">Tirage des morceaux…</h2>
+        <h2 className="flex items-center gap-3 text-xl font-bold">
+          <Equalizer /> Tirage des morceaux…
+        </h2>
         <p className="text-sm text-muted">On pioche au hasard dans chaque bibliothèque et on vérifie que l&apos;extrait existe sur Deezer.</p>
       </div>
       <ul className="space-y-2">
@@ -51,7 +55,12 @@ export function Preparing({ state, refresh }: { state: RoomState; refresh: () =>
               <Avatar person={p} size={32} />
               <span className="w-24 truncate text-sm font-semibold">{p.name}</span>
               <span className="h-2 flex-1 overflow-hidden rounded-full bg-surface-2">
-                <span className="block h-full rounded-full bg-accent transition-all" style={{ width: `${(found / target) * 100}%` }} />
+                <motion.span
+                  className="block h-full rounded-full bg-accent"
+                  initial={{ width: 0 }}
+                  animate={{ width: `${(found / target) * 100}%` }}
+                  transition={{ type: "spring", stiffness: 120, damping: 20 }}
+                />
               </span>
               <span className={`w-10 text-right text-sm tabular-nums ${done ? "text-good" : "text-muted"}`}>
                 {found}/{target}

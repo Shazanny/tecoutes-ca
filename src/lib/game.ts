@@ -7,7 +7,7 @@ import { scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, type OpenRoom, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -20,8 +20,8 @@ export class GameError extends Error {
 
 const store = () => getStore();
 const nowIso = () => new Date().toISOString();
-/** Délai entre l'activation d'un morceau et le début de l'extrait (le temps que chaque PC le charge). */
-const START_DELAY_MS = 3000;
+/** Annonce de la manche avant l'extrait (c'est aussi le temps que chaque PC charge le son). */
+const START_DELAY_MS = TIMING.intro;
 
 // ---------------------------------------------------------------------------
 // Validation
@@ -32,7 +32,21 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
     tracksPerPerson: Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : base.tracksPerPerson,
     showVoteCount: typeof input?.showVoteCount === "boolean" ? input.showVoteCount : base.showVoteCount,
     audioMode: input?.audioMode === "host" || input?.audioMode === "all" ? input.audioMode : base.audioMode,
+    voteSeconds: (VOTE_SECONDS_CHOICES as readonly number[]).includes(Number(input?.voteSeconds))
+      ? Number(input?.voteSeconds)
+      : base.voteSeconds,
+    autoAdvance: typeof input?.autoAdvance === "boolean" ? input.autoAdvance : base.autoAdvance,
   };
+}
+
+/** Réglages d'un salon, complétés si le salon a été créé avec une version précédente. */
+const settingsOf = (room: RoomRow) => cleanSettings(room.settings);
+
+/** Ouvre une manche : annonce, puis extrait et vote (avec ou sans limite de temps). */
+function openRound(room: RoomRow) {
+  const startsAt = Date.now() + START_DELAY_MS;
+  const seconds = settingsOf(room).voteSeconds;
+  return { status: "voting" as const, starts_at: startsAt, vote_ends_at: seconds > 0 ? startsAt + seconds * 1000 : null };
 }
 
 function cleanPseudo(pseudo: unknown, personId: string): string {
@@ -184,7 +198,7 @@ export async function updateLobby(
   requireHost(room, me);
   requireStatus(room, "lobby");
   const patch: Partial<RoomRow> = {};
-  if (body.settings) patch.settings = cleanSettings(body.settings, room.settings);
+  if (body.settings) patch.settings = cleanSettings(body.settings, settingsOf(room));
   if (body.presentPersons !== undefined) {
     const present = cleanPersonList(body.presentPersons);
     const players = await store().listPlayers(room.id);
@@ -297,7 +311,7 @@ export async function startGame(code: string, token: string | null) {
   }
   await store().resetGame(room.id);
   const prep: PrepState = {
-    target: room.settings.tracksPerPerson,
+    target: settingsOf(room).tracksPerPerson,
     seed: randomUUID(),
     cursor: {},
     relaxed: [],
@@ -403,6 +417,9 @@ export async function prepareStep(code: string, token: string | null): Promise<{
       position: null,
       status: "pending",
       starts_at: null,
+      vote_ends_at: null,
+      revealed_at: null,
+      scoreboard_at: null,
       created_at: nowIso(),
     };
     if (await s.insertTrack(row)) found[personId] = (found[personId] ?? 0) + 1;
@@ -500,10 +517,7 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     for (const id of ids) order.push(keep.get(id)![round]);
   }
   for (let i = 0; i < order.length; i++) {
-    await s.updateTrack(order[i].id, {
-      position: i,
-      ...(i === 0 ? { status: "voting" as const, starts_at: Date.now() + START_DELAY_MS } : {}),
-    });
+    await s.updateTrack(order[i].id, { position: i, ...(i === 0 ? openRound(room) : {}) });
   }
   await s.transitionRoom(room.id, "preparing", { status: "playing", current_index: 0, notes, prep });
   return { done: true };
@@ -519,13 +533,64 @@ async function currentTrack(room: RoomRow): Promise<{ track: TrackRow | null; po
   return { track: positioned[room.current_index] ?? null, positioned };
 }
 
+// Déroulé d'une manche (comme un quiz) :
+//   voting (annonce « Manche N » puis extrait + vote) → revealed (réponse, répartition des votes)
+//   → scoreboard (classement intermédiaire) → manche suivante.
+// La dernière manche passe directement de revealed au podium final.
+// Les transitions sont conditionnelles : si deux PC les déclenchent en même temps, une seule passe.
+
 async function reveal(room: RoomRow, track: TrackRow) {
   const s = store();
-  const won = await s.transitionTrack(track.id, "voting", { status: "revealed" });
+  const won = await s.transitionTrack(track.id, "voting", { status: "revealed", revealed_at: Date.now() });
   if (!won) return;
   const votes = (await s.listVotes(room.id)).filter((v) => v.track_id === track.id);
   await s.setVotePoints(scoreTrack(votes, track.owners).map(({ id, points }) => ({ id, points })));
   await s.updateRoom(room.id, {});
+}
+
+/** Fait avancer la manche d'une phase. */
+async function advance(room: RoomRow, track: TrackRow, positioned: TrackRow[]) {
+  const s = store();
+  if (track.status === "voting") return reveal(room, track);
+  const isLast = room.current_index + 1 >= positioned.length;
+  if (track.status === "revealed" && !isLast) {
+    if (await s.transitionTrack(track.id, "revealed", { status: "scoreboard", scoreboard_at: Date.now() })) {
+      await s.updateRoom(room.id, {});
+    }
+    return;
+  }
+  if (isLast) {
+    await s.transitionRoom(room.id, "playing", { status: "finished" });
+    return;
+  }
+  const next = positioned[room.current_index + 1];
+  if (await s.transitionTrack(next.id, "pending", openRound(room))) {
+    await s.updateRoom(room.id, { current_index: room.current_index + 1 });
+  }
+}
+
+/** Heure de fin de la phase en cours quand l'enchaînement est automatique. */
+function phaseEndsAt(room: RoomRow, track: TrackRow): number | null {
+  if (track.status === "voting") return track.vote_ends_at;
+  if (!settingsOf(room).autoAdvance) return null;
+  if (track.status === "revealed" && track.revealed_at) return track.revealed_at + TIMING.reveal;
+  if (track.status === "scoreboard" && track.scoreboard_at) return track.scoreboard_at + TIMING.scoreboard;
+  return null;
+}
+
+/**
+ * Transitions automatiques (fin du temps de vote, enchaînement des phases).
+ * Pas de minuterie côté serveur : c'est vérifié à chaque requête des navigateurs,
+ * qui rafraîchissent pile à l'heure de fin de chaque phase.
+ */
+async function tick(room: RoomRow): Promise<boolean> {
+  if (room.status !== "playing") return false;
+  const { track, positioned } = await currentTrack(room);
+  if (!track) return false;
+  const end = phaseEndsAt(room, track);
+  if (end === null || Date.now() < end + 250) return false;
+  await advance(room, track, positioned);
+  return true;
 }
 
 /** Quand tout le monde a voté, les résultats tombent. */
@@ -544,6 +609,7 @@ export async function vote(code: string, token: string | null, body: { trackId?:
   const { track, positioned } = await currentTrack(room);
   if (!track || track.id !== body.trackId) throw new GameError(409, "Ce morceau est déjà passé.");
   if (track.status !== "voting") throw new GameError(409, "Les votes sont fermés pour ce morceau.");
+  if (track.vote_ends_at && Date.now() > track.vote_ends_at + 500) throw new GameError(409, "Trop tard, le temps est écoulé !");
   const personId = String(body.personId ?? "");
   const candidates = new Set(positioned.map((t) => t.drawn_for));
   if (!candidates.has(personId)) throw new GameError(400, "Vote invalide.");
@@ -570,21 +636,14 @@ export async function forceReveal(code: string, token: string | null) {
   if (track) await reveal(room, track);
 }
 
+/** Bouton de l'hôte : passe à la phase suivante (révéler → classement → manche suivante). */
 export async function nextTrack(code: string, token: string | null) {
   const room = await loadRoom(code);
   const me = await auth(room, token);
   requireHost(room, me);
   requireStatus(room, "playing");
   const { track, positioned } = await currentTrack(room);
-  if (track?.status === "voting") await reveal(room, track);
-  const idx = room.current_index + 1;
-  if (idx >= positioned.length) {
-    await store().transitionRoom(room.id, "playing", { status: "finished" });
-    return;
-  }
-  const next = positioned[idx];
-  const won = await store().transitionTrack(next.id, "pending", { status: "voting", starts_at: Date.now() + START_DELAY_MS });
-  if (won) await store().updateRoom(room.id, { current_index: idx });
+  if (track) await advance(room, track, positioned);
 }
 
 export async function restart(code: string, token: string | null) {
@@ -618,8 +677,11 @@ export async function previewFor(code: string, token: string | null) {
 // qu'une fois le morceau révélé.
 
 export async function getState(code: string, token: string | null): Promise<RoomState> {
-  const room = await loadRoom(code);
+  let room = await loadRoom(code);
+  // Une phase est terminée (temps de vote écoulé, enchaînement automatique) : on avance.
+  if (await tick(room)) room = await loadRoom(code);
   const s = store();
+  const settings = settingsOf(room);
   const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
   const persons = getPersons();
@@ -642,20 +704,25 @@ export async function getState(code: string, token: string | null): Promise<Room
     prepView = { target: room.prep.target, found, exhausted: room.prep.exhausted };
   }
 
+  let positionedTracks: TrackRow[] = [];
   if (room.status === "playing" || room.status === "finished") {
     const { track, positioned } = await currentTrack(room);
+    positionedTracks = positioned;
     candidates = room.present_persons.filter((p) => positioned.some((t) => t.drawn_for === p));
     if (track && room.status === "playing" && me) {
       const trackVotes = votes.filter((v) => v.track_id === track.id);
-      const revealed = track.status === "revealed";
+      const revealed = track.status === "revealed" || track.status === "scoreboard";
       round = {
         index: room.current_index,
         total: positioned.length,
         trackId: track.id,
         status: track.status,
         startsAt: track.starts_at,
+        voteEndsAt: track.vote_ends_at,
+        phaseEndsAt: phaseEndsAt(room, track),
+        isLast: room.current_index + 1 >= positioned.length,
         myVote: trackVotes.find((v) => v.player_id === me.id)?.voted_person ?? null,
-        votedPlayerIds: room.settings.showVoteCount || revealed ? trackVotes.map((v) => v.player_id) : undefined,
+        votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.map((v) => v.player_id) : undefined,
         reveal: revealed
           ? {
               title: track.title,
@@ -684,9 +751,24 @@ export async function getState(code: string, token: string | null): Promise<Room
   }
 
   // Seuls les votes déjà notés (morceaux révélés) comptent dans le classement.
+  const revealedTracks = positionedTracks.filter((t) => t.status === "revealed" || t.status === "scoreboard");
+  const currentId = round?.trackId;
   const scores = players.map((p) => {
     const mine = votes.filter((v) => v.player_id === p.id && v.points !== null);
-    return { playerId: p.id, points: mine.reduce((n, v) => n + (v.points ?? 0), 0), correct: mine.filter((v) => (v.points ?? 0) > 0).length };
+    // Série : bonnes réponses d'affilée, en partant de la dernière manche révélée.
+    let streak = 0;
+    for (let i = revealedTracks.length - 1; i >= 0; i--) {
+      const v = mine.find((x) => x.track_id === revealedTracks[i].id);
+      if (!v || !v.points) break;
+      streak++;
+    }
+    return {
+      playerId: p.id,
+      points: mine.reduce((n, v) => n + (v.points ?? 0), 0),
+      correct: mine.filter((v) => (v.points ?? 0) > 0).length,
+      streak,
+      roundPoints: mine.find((v) => v.track_id === currentId)?.points ?? 0,
+    };
   });
 
   return {
@@ -695,7 +777,7 @@ export async function getState(code: string, token: string | null): Promise<Room
     realtime: supabaseConfigured(),
     code: room.code,
     status: room.status,
-    settings: room.settings,
+    settings,
     presentPersons,
     players: players
       .sort((a, b) => a.joined_at.localeCompare(b.joined_at))

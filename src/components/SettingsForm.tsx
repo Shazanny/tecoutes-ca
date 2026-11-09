@@ -1,6 +1,6 @@
 "use client";
 
-import type { Settings } from "@/lib/types";
+import { VOTE_SECONDS_CHOICES, type Settings } from "@/lib/types";
 import { Stepper, Toggle } from "./ui";
 
 export function SettingsForm({ value, onChange, disabled = false }: { value: Settings; onChange: (s: Settings) => void; disabled?: boolean }) {
@@ -13,6 +13,30 @@ export function SettingsForm({ value, onChange, disabled = false }: { value: Set
         </div>
         <Stepper value={value.tracksPerPerson} min={1} max={20} onChange={(n) => onChange({ ...value, tracksPerPerson: n })} />
       </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm">Temps pour voter</p>
+          <p className="text-xs text-muted">L&apos;extrait dure 30 s. Les résultats tombent plus tôt si tout le monde a voté.</p>
+        </div>
+        <div className="inline-flex overflow-hidden rounded-lg border border-line">
+          {VOTE_SECONDS_CHOICES.map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => onChange({ ...value, voteSeconds: s })}
+              className={`px-3 py-2 text-sm font-semibold tabular-nums transition-colors ${value.voteSeconds === s ? "bg-accent text-white" : "bg-surface-2 text-muted hover:text-text"}`}
+            >
+              {s === 0 ? "∞" : `${s} s`}
+            </button>
+          ))}
+        </div>
+      </div>
+      <Toggle
+        checked={value.autoAdvance}
+        onChange={(v) => onChange({ ...value, autoAdvance: v })}
+        label="Enchaîner les manches automatiquement"
+        hint="Réponse, puis classement, puis manche suivante, sans attendre l'hôte (il peut toujours accélérer)."
+      />
       <Toggle
         checked={value.showVoteCount}
         onChange={(v) => onChange({ ...value, showVoteCount: v })}
