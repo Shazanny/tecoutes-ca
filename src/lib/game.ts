@@ -7,7 +7,7 @@ import { scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, PREVIEW_MS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -539,12 +539,28 @@ async function currentTrack(room: RoomRow): Promise<{ track: TrackRow | null; po
 // La dernière manche passe directement de revealed au podium final.
 // Les transitions sont conditionnelles : si deux PC les déclenchent en même temps, une seule passe.
 
+/** Temps de réponse : du début de l'extrait au dernier choix du joueur. */
+function answerMs(v: VoteRow, track: TrackRow): number {
+  const at = v.voted_at ?? Date.parse(v.created_at);
+  return Math.max(0, at - (track.starts_at ?? at));
+}
+
+/** Fenêtre du bonus de rapidité : le temps de vote, ou la durée de l'extrait sans limite. */
+function speedWindow(track: TrackRow): number {
+  return track.vote_ends_at && track.starts_at ? track.vote_ends_at - track.starts_at : PREVIEW_MS;
+}
+
+function scoreVotes(votes: VoteRow[], track: TrackRow) {
+  const withMs = votes.map((v) => ({ id: v.id, voted_person: v.voted_person, ms: answerMs(v, track) }));
+  return scoreTrack(withMs, track.owners, speedWindow(track));
+}
+
 async function reveal(room: RoomRow, track: TrackRow) {
   const s = store();
   const won = await s.transitionTrack(track.id, "voting", { status: "revealed", revealed_at: Date.now() });
   if (!won) return;
   const votes = (await s.listVotes(room.id)).filter((v) => v.track_id === track.id);
-  await s.setVotePoints(scoreTrack(votes, track.owners).map(({ id, points }) => ({ id, points })));
+  await s.setVotePoints(scoreVotes(votes, track).map(({ id, points }) => ({ id, points })));
   await s.updateRoom(room.id, {});
 }
 
@@ -609,10 +625,15 @@ export async function vote(code: string, token: string | null, body: { trackId?:
   const { track, positioned } = await currentTrack(room);
   if (!track || track.id !== body.trackId) throw new GameError(409, "Ce morceau est déjà passé.");
   if (track.status !== "voting") throw new GameError(409, "Les votes sont fermés pour ce morceau.");
-  if (track.vote_ends_at && Date.now() > track.vote_ends_at + 500) throw new GameError(409, "Trop tard, le temps est écoulé !");
+  const now = Date.now();
+  if (track.vote_ends_at && now > track.vote_ends_at + 500) throw new GameError(409, "Trop tard, le temps est écoulé !");
+  if (track.starts_at && now < track.starts_at - 1000) throw new GameError(409, "Attends le début de l'extrait.");
   const personId = String(body.personId ?? "");
   const candidates = new Set(positioned.map((t) => t.drawn_for));
   if (!candidates.has(personId)) throw new GameError(400, "Vote invalide.");
+  // Même choix qu'avant : on ne touche à rien, pour ne pas relancer le chrono.
+  const previous = (await store().listVotes(room.id)).find((v) => v.track_id === track.id && v.player_id === me.id);
+  if (previous?.voted_person === personId) return { ms: answerMs(previous, track) };
   const row: VoteRow = {
     id: randomUUID(),
     room_id: room.id,
@@ -620,11 +641,13 @@ export async function vote(code: string, token: string | null, body: { trackId?:
     player_id: me.id,
     voted_person: personId,
     points: null,
+    voted_at: now,
     created_at: nowIso(),
   };
   await store().upsertVote(row);
   await store().updateRoom(room.id, {});
   await maybeAutoReveal(room);
+  return { ms: answerMs(row, track) };
 }
 
 export async function forceReveal(code: string, token: string | null) {
@@ -712,6 +735,8 @@ export async function getState(code: string, token: string | null): Promise<Room
     if (track && room.status === "playing" && me) {
       const trackVotes = votes.filter((v) => v.track_id === track.id);
       const revealed = track.status === "revealed" || track.status === "scoreboard";
+      const myRow = trackVotes.find((v) => v.player_id === me.id);
+      const detail = revealed ? new Map(scoreVotes(trackVotes, track).map((d) => [d.id, d])) : null;
       round = {
         index: room.current_index,
         total: positioned.length,
@@ -721,7 +746,8 @@ export async function getState(code: string, token: string | null): Promise<Room
         voteEndsAt: track.vote_ends_at,
         phaseEndsAt: phaseEndsAt(room, track),
         isLast: room.current_index + 1 >= positioned.length,
-        myVote: trackVotes.find((v) => v.player_id === me.id)?.voted_person ?? null,
+        myVote: myRow?.voted_person ?? null,
+        myVoteMs: myRow ? answerMs(myRow, track) : null,
         votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.map((v) => v.player_id) : undefined,
         reveal: revealed
           ? {
@@ -730,7 +756,14 @@ export async function getState(code: string, token: string | null): Promise<Room
               album: track.album,
               cover: track.cover,
               owners: track.owners,
-              votes: trackVotes.map((v) => ({ playerId: v.player_id, personId: v.voted_person, points: v.points ?? 0 })),
+              votes: trackVotes.map((v) => ({
+                playerId: v.player_id,
+                personId: v.voted_person,
+                points: v.points ?? 0,
+                difficulty: detail?.get(v.id)?.difficulty ?? 0,
+                speed: detail?.get(v.id)?.speed ?? 0,
+                ms: answerMs(v, track),
+              })),
             }
           : undefined,
       };

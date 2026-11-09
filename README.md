@@ -67,16 +67,26 @@ Seul le PC qui lance le serveur est concerné.
   trouvables sur Deezer, le nombre est réduit pour tout le monde, et le salon l'indique.
 - L'ordre est mélangé : un morceau de chaque personne par tour, jamais deux fois de suite la même.
 - Chacun vote, y compris le propriétaire, qui peut voter pour lui-même : il faut se souvenir de
-  ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'aux résultats.
+  ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'aux résultats, mais le chrono
+  repart du nouveau choix.
 - **Plusieurs propriétaires** : si le morceau est dans la bibliothèque de plusieurs personnes,
   voter pour n'importe laquelle compte comme une bonne réponse.
-- **Points** : une bonne réponse rapporte 50 points, plus un bonus de difficulté jusqu'à 50
-  selon la part des joueurs qui se sont trompés. Trouvé par tout le monde : 50. Seul à trouver : 100.
+- **Points** : une bonne réponse rapporte 50 points, plus deux bonus :
+  - **difficulté**, jusqu'à +50 selon la part des joueurs qui se sont trompés : +0 si tout le
+    monde a trouvé, +50 si on est seul à trouver ;
+  - **rapidité**, jusqu'à +50 : le bonus baisse chaque seconde entre le début de l'extrait et la
+    fin du temps de vote (30 s sans limite). C'est le dernier choix qui compte : changer d'avis
+    relance le chrono.
+
+  Une mauvaise réponse rapporte 0, même rapide. Maximum : 150 par manche. Pendant le vote, le
+  bonus de rapidité restant s'affiche en direct. À la révélation, chacun voit le détail de ses
+  points et qui a été le plus rapide.
 - **Une partie en manches**, comme un quiz :
   1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1.
   2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
-     Les résultats tombent dès que tout le monde a voté.
-  3. **Révélation** : la pochette, à qui c'était, la répartition des votes et tes points.
+     Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tout le monde a voté.
+  3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail
+     et le joueur le plus rapide.
   4. **Classement** : les places changent en direct, avec les points gagnés et les séries de
      bonnes réponses.
   5. Après la dernière manche, le **podium** se dévoile : 3e, 2e, puis 1er.

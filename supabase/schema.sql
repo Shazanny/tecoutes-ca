@@ -88,9 +88,11 @@ create table if not exists votes (
   player_id uuid not null references players(id) on delete cascade,
   voted_person text not null,
   points int,
+  voted_at bigint,
   created_at timestamptz not null default now(),
   unique (track_id, player_id)
 );
+alter table votes add column if not exists voted_at bigint;
 
 -- Correspondances Deezer déjà trouvées (accélère les parties suivantes).
 create table if not exists deezer_cache (

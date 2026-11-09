@@ -32,6 +32,9 @@ export const TIMING = {
   scoreboard: 7000,
 } as const;
 
+/** Durée d'un extrait Deezer (ms). Sert aussi de fenêtre au bonus de rapidité sans limite de temps. */
+export const PREVIEW_MS = 30_000;
+
 export type RoomStatus = "lobby" | "preparing" | "playing" | "finished";
 /** Une manche : voting (annonce puis vote) → revealed → scoreboard. */
 export type TrackStatus = "pending" | "voting" | "revealed" | "scoreboard";
@@ -59,7 +62,8 @@ export type RevealView = {
   album: string;
   cover: string | null;
   owners: string[];
-  votes: { playerId: string; personId: string; points: number }[];
+  /** Détail des points : base + difficulté + rapidité ; `ms` = temps de réponse depuis le début de l'extrait. */
+  votes: { playerId: string; personId: string; points: number; difficulty: number; speed: number; ms: number }[];
 };
 
 export type RoundView = {
@@ -76,6 +80,8 @@ export type RoundView = {
   /** Dernière manche de la partie. */
   isLast: boolean;
   myVote: string | null;
+  /** Mon temps de réponse (ms depuis le début de l'extrait), pour le bonus de rapidité. */
+  myVoteMs: number | null;
   /** Absent si l'hôte a masqué les votes. */
   votedPlayerIds?: string[];
   reveal?: RevealView;

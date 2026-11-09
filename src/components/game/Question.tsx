@@ -1,19 +1,21 @@
 "use client";
 
-import { Check } from "lucide-react";
+import NumberFlow from "@number-flow/react";
+import { Check, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { roomAction } from "@/lib/client";
-import type { RoomState, RoundView } from "@/lib/types";
+import { speedBonus } from "@/lib/scoring";
+import { PREVIEW_MS, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, ErrorText } from "../ui";
-import { Equalizer, TimerRing } from "./shared";
-
-const PREVIEW_MS = 30_000;
+import { Equalizer, formatSeconds, TimerRing } from "./shared";
 
 /** Phase de vote : le minuteur tourne, chacun choisit à qui appartient le morceau. */
 export function Question({ state, round, now, playing }: { state: RoomState; round: RoundView; now: number; playing: boolean }) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
+  // Temps de réponse : estimé au clic, puis remplacé par celui du serveur.
+  const [clickMs, setClickMs] = useState<number | null>(null);
   const myVote = pending ?? round.myVote;
   const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
   const playerOfPerson = (id: string) => state.players.find((p) => p.personId === id);
@@ -23,15 +25,21 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
   const left = Math.max(0, end - now);
   const fraction = left / (end - start);
   const timeUp = round.voteEndsAt !== null && left <= 0;
+  const windowMs = end - start;
+  const myMs = clickMs ?? round.myVoteMs;
+  const liveBonus = speedBonus(now - start, windowMs);
 
   const vote = async (personId: string) => {
-    if (timeUp) return;
+    if (timeUp || personId === myVote) return;
     setPending(personId);
+    setClickMs(Math.max(0, now - start));
     setError("");
     try {
-      await roomAction(state.code, "vote", { trackId: round.trackId, personId });
+      const res = await roomAction<{ ms?: number }>(state.code, "vote", { trackId: round.trackId, personId });
+      if (typeof res?.ms === "number") setClickMs(res.ms);
     } catch (e) {
       setPending(null);
+      setClickMs(null);
       setError((e as Error).message);
     }
   };
@@ -48,6 +56,29 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
             <span className="text-sm text-muted">{playing ? "Écoute bien…" : "Le son passe chez l'hôte"}</span>
           </div>
           <h2 className="text-2xl font-bold sm:text-3xl">À qui est ce morceau ?</h2>
+          {myVote && myMs !== null ? (
+            <motion.p
+              key="answered"
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="flex h-5 items-center gap-1.5 text-sm text-muted"
+            >
+              <Zap size={15} className="text-accent" />
+              Répondu en <span className="font-semibold text-text tabular-nums">{formatSeconds(myMs)}</span>
+              <span>· +{speedBonus(myMs, windowMs)} de rapidité si c&apos;est juste</span>
+            </motion.p>
+          ) : (
+            !timeUp && (
+              <p className="flex h-5 items-center gap-1.5 text-sm text-muted">
+                <Zap size={15} className="text-accent" />
+                Bonus rapidité
+                <span className="font-semibold text-text tabular-nums">
+                  +<NumberFlow value={liveBonus} />
+                </span>
+                <span>· il baisse chaque seconde</span>
+              </p>
+            )
+          )}
         </div>
         <TimerRing
           fraction={round.voteEndsAt ? fraction : 1 - Math.min(1, (now - start) / PREVIEW_MS)}
@@ -119,7 +150,7 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
         ) : (
           <span>Les résultats tombent quand tout le monde a voté.</span>
         )}
-        {myVote && !timeUp && <span>Tu peux changer d&apos;avis jusqu&apos;à la fin.</span>}
+        {myVote && !timeUp && <span>Tu peux changer d&apos;avis, mais le chrono repart de ton nouveau choix.</span>}
         {timeUp && <span className="font-semibold text-text">Temps écoulé !</span>}
       </div>
       <ErrorText>{error}</ErrorText>

@@ -81,6 +81,8 @@ export type VoteRow = {
   player_id: string;
   voted_person: string;
   points: number | null;
+  /** Heure serveur (ms) du dernier choix : sert au bonus de rapidité. Absente sur les anciens votes. */
+  voted_at?: number | null;
   created_at: string;
 };
 

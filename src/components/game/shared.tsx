@@ -15,6 +15,11 @@ export function useServerNow(serverNow: () => number, every = 100) {
   return now;
 }
 
+/** 2400 → « 2,4 s » */
+export function formatSeconds(ms: number) {
+  return `${(ms / 1000).toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
+}
+
 /** Petit égaliseur animé : indique que la musique joue. */
 export function Equalizer({ playing = true, bars = 5, className = "" }: { playing?: boolean; bars?: number; className?: string }) {
   return (

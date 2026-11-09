@@ -160,7 +160,7 @@ export const fileStore: Store = {
   upsertVote: (row) =>
     mutate((db) => {
       const existing = db.votes.find((v) => v.track_id === row.track_id && v.player_id === row.player_id);
-      if (existing) existing.voted_person = row.voted_person;
+      if (existing) Object.assign(existing, { voted_person: row.voted_person, voted_at: row.voted_at });
       else db.votes.push(row);
     }),
   setVotePoints: (points) =>

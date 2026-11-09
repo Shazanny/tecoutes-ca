@@ -1,12 +1,13 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { Check, X } from "lucide-react";
+import { Check, X, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { BASE_POINTS } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
-import { fireConfetti, PhaseFooter } from "./shared";
+import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
 /** Révélation : la pochette, à qui c'était, la répartition des votes et ton résultat. */
 export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
@@ -27,6 +28,10 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
     // Une seule fois par révélation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Le plus rapide parmi les bonnes réponses.
+  const fastest = r.votes.filter((v) => v.points > 0).sort((a, b) => a.ms - b.ms)[0];
+  const fastestPlayer = fastest && state.players.find((p) => p.id === fastest.playerId);
 
   const counts = state.candidates.map((id) => ({ id, count: r.votes.filter((v) => v.personId === id).length }));
   const max = Math.max(1, ...counts.map((c) => c.count));
@@ -102,19 +107,48 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           initial={{ opacity: 0, y: 16, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 1.4, type: "spring", stiffness: 220, damping: 18 }}
-          className={`flex items-center justify-center gap-3 rounded-xl px-4 py-3 text-lg font-bold ${correct ? "bg-good/15 text-good" : "bg-surface-2 text-muted"}`}
+          className={`flex flex-col items-center gap-1 rounded-xl px-4 py-3 ${correct ? "bg-good/15 text-good" : "bg-surface-2 text-muted"}`}
         >
-          {correct ? <Check size={22} strokeWidth={3} /> : <X size={22} strokeWidth={3} />}
-          {correct ? (
-            <span>
-              Bien vu ! +<NumberFlow value={shownPoints} /> points
+          <span className="flex items-center justify-center gap-3 text-lg font-bold">
+            {correct ? <Check size={22} strokeWidth={3} /> : <X size={22} strokeWidth={3} />}
+            {correct ? (
+              <span>
+                Bien vu ! +<NumberFlow value={shownPoints} /> points
+              </span>
+            ) : (
+              <span>Raté, 0 point</span>
+            )}
+          </span>
+          {correct && (
+            <span className="text-center text-xs font-medium text-muted">
+              {BASE_POINTS} bonne réponse · +{mine.difficulty} difficulté · +{mine.speed} rapidité ({formatSeconds(mine.ms)})
             </span>
-          ) : (
-            <span>Raté, 0 point</span>
           )}
         </motion.div>
       ) : (
         <p className="text-center text-muted">Tu n&apos;as pas voté pour ce morceau.</p>
+      )}
+
+      {fastestPlayer && state.players.length > 1 && (
+        <motion.div
+          initial={{ opacity: 0, scale: 0.9 }}
+          animate={{ opacity: 1, scale: 1 }}
+          transition={{ delay: 1.6, type: "spring", stiffness: 260, damping: 18 }}
+          className="mx-auto flex w-fit items-center gap-2 rounded-full border border-line bg-surface-2 py-1 pl-1 pr-4 text-sm"
+        >
+          <Avatar person={personOf(fastestPlayer.personId)} size={28} />
+          <Zap size={15} className="text-accent" />
+          <span>
+            {fastest.playerId === me.playerId ? (
+              <span className="font-semibold">Tu as été le plus rapide</span>
+            ) : (
+              <>
+                Le plus rapide : <span className="font-semibold">{fastestPlayer.pseudo}</span>
+              </>
+            )}{" "}
+            <span className="text-muted">en {formatSeconds(fastest.ms)}</span>
+          </span>
+        </motion.div>
       )}
 
       <PhaseFooter
