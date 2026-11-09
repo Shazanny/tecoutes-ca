@@ -1,0 +1,164 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api, roomAction } from "@/lib/client";
+import type { RoomState, Settings } from "@/lib/types";
+import { PicksEditor } from "./PicksEditor";
+import { SettingsForm } from "./SettingsForm";
+import { Avatar, ErrorText, PlayerName } from "./ui";
+import type { AudioEngine } from "./useAudio";
+
+export function Lobby({ state, audio, refresh }: { state: RoomState; audio: AudioEngine; refresh: () => void }) {
+  const me = state.me!;
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [urls, setUrls] = useState<string[]>([]);
+  const myPlayer = state.players.find((p) => p.id === me.playerId);
+  const myPerson = state.presentPersons.find((p) => p.id === me.personId);
+  const readyCount = state.players.filter((p) => p.ready).length;
+  const isManual = myPerson?.libraryCount === 0;
+
+  useEffect(() => {
+    api<{ urls: string[] }>("/api/network").then((r) => setUrls(r.urls)).catch(() => {});
+  }, []);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setError("");
+    setBusy(true);
+    try {
+      await fn();
+      refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const ready = async () => {
+    await audio.unlock(); // dans le clic : débloque le son du navigateur
+    await run(() => roomAction(state.code, "ready", { ready: true }));
+  };
+
+  // Copie locale pour que les réglages réagissent tout de suite chez l'hôte.
+  const [draft, setDraft] = useState<Settings>(state.settings);
+  const saveSettings = (settings: Settings) => {
+    setDraft(settings);
+    roomAction(state.code, "lobby", { settings }).then(refresh, (e: Error) => setError(e.message));
+  };
+
+  return (
+    <div className="grid gap-5 lg:grid-cols-[1fr_320px]">
+      <div className="space-y-5">
+        <section className="card space-y-3">
+          <div className="flex items-baseline justify-between gap-2">
+            <h2 className="font-semibold">Dans le salon</h2>
+            <span className="text-sm text-muted">
+              {readyCount}/{state.players.length} prêt{readyCount > 1 ? "s" : ""}
+            </span>
+          </div>
+          <ul className="grid gap-2 sm:grid-cols-2">
+            {state.presentPersons.map((person) => {
+              const player = state.players.find((p) => p.personId === person.id);
+              return (
+                <li key={person.id} className={`flex items-center gap-3 rounded-lg border p-3 ${player ? "border-line bg-surface-2" : "border-dashed border-line"}`}>
+                  <Avatar person={person} size={44} dim={!player} />
+                  <div className="min-w-0 flex-1">
+                    {player ? (
+                      <PlayerName player={player} person={person} />
+                    ) : (
+                      <span className="flex flex-col leading-tight">
+                        <span className="font-semibold text-muted">{person.name}</span>
+                        <span className="text-xs text-muted">pas encore connecté</span>
+                      </span>
+                    )}
+                  </div>
+                  {player?.isHost && <span className="rounded bg-surface px-1.5 py-0.5 text-xs text-muted">hôte</span>}
+                  {player?.ready && <span className="text-xs font-semibold text-good">prêt</span>}
+                  {me.isHost && player && !player.isHost && (
+                    <button
+                      className="text-muted hover:text-accent"
+                      title={`Retirer ${player.pseudo}`}
+                      onClick={() => run(() => roomAction(state.code, "kick", { playerId: player.id }))}
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {state.presentPersons.some((p) => p.libraryCount === 0 && !(state.pickCounts[p.id] > 0)) && (
+            <p className="text-xs text-muted">
+              Les personnes sans bibliothèque peuvent choisir leurs morceaux à la main une fois connectées.
+            </p>
+          )}
+        </section>
+
+        {state.notes.length > 0 && (
+          <section className="card space-y-1 text-sm">
+            {state.notes.map((n) => (
+              <p key={n}>{n}</p>
+            ))}
+          </section>
+        )}
+
+        {isManual && <PicksEditor state={state} needed={state.settings.tracksPerPerson} refresh={refresh} />}
+
+        <section className="card space-y-4">
+          <h2 className="font-semibold">Réglages {me.isHost ? "" : <span className="text-sm font-normal text-muted">(choisis par l&apos;hôte)</span>}</h2>
+          <SettingsForm value={me.isHost ? draft : state.settings} onChange={saveSettings} disabled={!me.isHost} />
+        </section>
+      </div>
+
+      <aside className="space-y-5">
+        <section className="card space-y-3">
+          {myPlayer?.ready && audio.unlocked ? (
+            <p className="text-center font-semibold text-good">Tu es prêt, son activé</p>
+          ) : (
+            <>
+              <button className="btn btn-primary w-full py-3 text-base" onClick={ready} disabled={busy}>
+                Je suis prêt
+              </button>
+              <p className="text-center text-xs text-muted">Active aussi le son de ce PC pour la partie.</p>
+            </>
+          )}
+          {me.isHost ? (
+            <>
+              <button
+                className={`btn w-full ${myPlayer?.ready ? "btn-primary py-3 text-base" : "btn-ghost"}`}
+                disabled={busy || state.players.length === 0}
+                onClick={() => run(() => roomAction(state.code, "start"))}
+              >
+                Lancer la partie
+              </button>
+              {readyCount < state.players.length && (
+                <p className="text-center text-xs text-muted">Tout le monde n&apos;est pas prêt, tu peux lancer quand même.</p>
+              )}
+            </>
+          ) : (
+            <p className="text-center text-sm text-muted">L&apos;hôte lancera la partie.</p>
+          )}
+          <ErrorText>{error}</ErrorText>
+        </section>
+
+        <section className="card space-y-2">
+          <h2 className="font-semibold">Inviter les autres</h2>
+          <p className="text-sm text-muted">
+            Sur le même réseau, ouvre une de ces adresses puis choisis le salon <span className="font-mono text-text">{state.code}</span> :
+          </p>
+          <ul className="space-y-1">
+            {urls.map((u) => (
+              <li key={u} className="flex items-center gap-2">
+                <code className="min-w-0 flex-1 truncate rounded bg-surface-2 px-2 py-1 text-xs">{u}</code>
+                <button className="text-xs text-muted hover:text-text" onClick={() => navigator.clipboard?.writeText(`${u}/salon/${state.code}`)}>
+                  Copier
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </aside>
+    </div>
+  );
+}

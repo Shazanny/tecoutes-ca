@@ -1,0 +1,152 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { api, forgetToken, roomAction, saveToken, useRoomState } from "@/lib/client";
+import type { RoomState } from "@/lib/types";
+import { IdentityForm, identityPayload } from "./IdentityForm";
+import { Lobby } from "./Lobby";
+import { Preparing } from "./Preparing";
+import { Results } from "./Results";
+import { Round } from "./Round";
+import { Avatar, ErrorText, Logo, PlayerName } from "./ui";
+import { useAudio } from "./useAudio";
+
+export function RoomClient({ code }: { code: string }) {
+  const { state, error, refresh, serverNow } = useRoomState(code);
+  const audio = useAudio();
+  const router = useRouter();
+
+  if (error?.status === 404) {
+    return (
+      <Shell code={code}>
+        <div className="card space-y-3 text-center">
+          <p className="font-semibold">Ce salon n&apos;existe pas (ou plus).</p>
+          <Link href="/" className="btn btn-primary">
+            Retour à l&apos;accueil
+          </Link>
+        </div>
+      </Shell>
+    );
+  }
+  if (!state) {
+    return (
+      <Shell code={code}>
+        <p className="text-center text-muted">{error ? error.message : "Chargement du salon…"}</p>
+      </Shell>
+    );
+  }
+
+  const meInfo = state.me;
+  const myPerson = state.presentPersons.find((p) => p.id === meInfo?.personId);
+
+  return (
+    <Shell
+      code={code}
+      right={
+        meInfo && (
+          <div className="flex items-center gap-2">
+            <Avatar person={myPerson} size={32} />
+            <PlayerName player={meInfo} person={myPerson} className="text-sm" />
+          </div>
+        )
+      }
+    >
+      {error && <ErrorText>Connexion au serveur instable… ({error.message})</ErrorText>}
+      {!meInfo ? (
+        <JoinForm state={state} onJoined={refresh} />
+      ) : state.status === "lobby" ? (
+        <Lobby state={state} audio={audio} refresh={refresh} />
+      ) : state.status === "preparing" ? (
+        <Preparing state={state} refresh={refresh} />
+      ) : state.status === "playing" ? (
+        <Round key={state.round?.trackId ?? "none"} state={state} audio={audio} serverNow={serverNow} refresh={refresh} />
+      ) : (
+        <Results state={state} refresh={refresh} />
+      )}
+      {meInfo && !meInfo.isHost && state.status !== "finished" && (
+        <button
+          className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"
+          onClick={async () => {
+            if (!confirm("Quitter le salon ?")) return;
+            await roomAction(code, "kick", { playerId: meInfo.playerId }).catch(() => {});
+            forgetToken(code);
+            router.push("/");
+          }}
+        >
+          Quitter le salon
+        </button>
+      )}
+    </Shell>
+  );
+}
+
+function Shell({ code, right, children }: { code: string; right?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-5">
+      <header className="flex items-center justify-between gap-3 border-b border-line pb-4">
+        <div className="flex items-center gap-3">
+          <Link href="/">
+            <Logo />
+          </Link>
+          <span className="rounded-md border border-line bg-surface px-2 py-0.5 font-mono text-sm tracking-widest" title="Code du salon">
+            {code}
+          </span>
+        </div>
+        {right}
+      </header>
+      {children}
+    </div>
+  );
+}
+
+function JoinForm({ state, onJoined }: { state: RoomState; onJoined: () => void }) {
+  const [identity, setIdentity] = useState({ personId: "", pseudo: "", useName: true });
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const free = state.presentPersons.filter((p) => !state.takenPersons.includes(p.id));
+
+  if (state.status === "finished") {
+    return <div className="card text-center text-muted">Cette partie est terminée.</div>;
+  }
+
+  return (
+    <form
+      className="card mx-auto w-full max-w-md space-y-4"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError("");
+        try {
+          const res = await api<{ token: string }>(`/api/rooms/${state.code}/join`, {
+            body: identityPayload(identity, state.presentPersons),
+          });
+          saveToken(state.code, res.token);
+          onJoined();
+        } catch (err) {
+          setError((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <div>
+        <h1 className="text-xl font-bold">Rejoindre le salon</h1>
+        <p className="text-sm text-muted">
+          {state.players.length} joueur{state.players.length > 1 ? "s" : ""} déjà là
+          {state.status !== "lobby" && " · la partie a commencé, tu voteras à partir du prochain morceau"}
+        </p>
+      </div>
+      {free.length === 0 ? (
+        <p className="text-sm text-muted">Toutes les personnes présentes ont déjà un joueur.</p>
+      ) : (
+        <IdentityForm persons={state.presentPersons} taken={state.takenPersons} value={identity} onChange={setIdentity} />
+      )}
+      <ErrorText>{error}</ErrorText>
+      <button className="btn btn-primary w-full" disabled={busy || !free.some((p) => p.id === identity.personId)}>
+        {busy ? "Connexion…" : "Entrer dans le salon"}
+      </button>
+    </form>
+  );
+}
