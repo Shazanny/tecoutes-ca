@@ -8,6 +8,7 @@ import { api, forgetToken, getAccountSession, roomAction, saveToken, useRoomStat
 import type { RoomState } from "@/lib/types";
 import { IdentityForm, identityPayload } from "./IdentityForm";
 import { Lobby } from "./Lobby";
+import { PresencePanel } from "./PresencePanel";
 import { Preparing } from "./Preparing";
 import { Results } from "./Results";
 import { Stage } from "./game/Stage";
@@ -19,6 +20,8 @@ export function RoomClient({ code }: { code: string }) {
   const { state, error, refresh, serverNow } = useRoomState(code);
   const audio = useAudio();
   const router = useRouter();
+  // Panneau de l'hôte pour ajouter / retirer des personnes pendant la partie.
+  const [presenceOpen, setPresenceOpen] = useState(false);
 
   if (error?.status === 404) {
     return (
@@ -73,6 +76,19 @@ export function RoomClient({ code }: { code: string }) {
           </motion.div>
         </AnimatePresence>
       </MotionConfig>
+      <AnimatePresence>
+        {meInfo?.isHost && state.status === "playing" && presenceOpen && (
+          <PresencePanel state={state} refresh={refresh} onClose={() => setPresenceOpen(false)} />
+        )}
+      </AnimatePresence>
+      {meInfo?.isHost && state.status === "playing" && !presenceOpen && (
+        <button
+          className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"
+          onClick={() => setPresenceOpen(true)}
+        >
+          Ajouter ou retirer des personnes
+        </button>
+      )}
       {meInfo?.isHost && (
         <button
           className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"

@@ -243,10 +243,16 @@ export async function updateLobby(
   const room = await loadRoom(code);
   const me = await auth(room, token);
   requireHost(room, me);
-  requireStatus(room, "lobby");
   const patch: Partial<RoomRow> = {};
-  if (body.settings) patch.settings = cleanSettings(body.settings, settingsOf(room));
+  if (body.settings) {
+    requireStatus(room, "lobby");
+    patch.settings = cleanSettings(body.settings, settingsOf(room));
+  }
   if (body.presentPersons !== undefined) {
+    // Personnes présentes : modifiables avant et pendant la partie (pas pendant le tirage).
+    // Pendant la partie, une personne ajoutée peut rejoindre et voter ; ses morceaux n'y sont pas.
+    if (room.status === "preparing") throw new GameError(409, "Attends la fin du tirage des morceaux.");
+    requireStatus(room, "lobby", "playing");
     const present = cleanPersonList(body.presentPersons, await getPersons());
     const players = await store().listPlayers(room.id);
     const missing = players.find((p) => !present.includes(p.person_id));
