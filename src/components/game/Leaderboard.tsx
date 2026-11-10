@@ -100,14 +100,15 @@ export function Leaderboard({ state, round, now, onNext }: { state: RoomState; r
                   <NumberFlow value={after ? row.points : row.prev} />
                 </span>
                 <AnimatePresence>
-                  {row.gained > 0 && (
+                  {row.gained !== 0 && (
                     <motion.span
                       initial={{ opacity: 0, y: 6 }}
                       animate={{ opacity: 1, y: 0 }}
                       transition={{ delay: 0.3 }}
-                      className="block text-xs font-semibold text-good"
+                      className={`block text-xs font-semibold ${row.gained > 0 ? "text-good" : "text-accent-hover"}`}
                     >
-                      +{row.gained}
+                      {row.gained > 0 ? "+" : "−"}
+                      {Math.abs(row.gained)}
                     </motion.span>
                   )}
                 </AnimatePresence>

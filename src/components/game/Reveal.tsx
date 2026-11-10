@@ -4,7 +4,7 @@ import NumberFlow from "@number-flow/react";
 import { Check, X, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
-import { BASE_POINTS } from "@/lib/scoring";
+import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
@@ -15,7 +15,13 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
   const me = state.me!;
   const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
   const mine = r.votes.find((v) => v.playerId === me.playerId);
+  // Bonne réponse (même avec le malus du propriétaire), et bilan positif ou non.
+  const rightAnswer = mine ? r.owners.includes(mine.personId) : false;
+  const penalized = (mine?.penalty ?? 0) > 0;
   const correct = (mine?.points ?? 0) > 0;
+  // Les propriétaires qui n'ont pas reconnu leur propre morceau.
+  const missed = r.votes.filter((v) => v.penalty > 0 && v.playerId !== me.playerId);
+  const missedNames = missed.map((v) => state.players.find((p) => p.id === v.playerId)?.pseudo ?? "?");
   const [shownPoints, setShownPoints] = useState(0);
 
   useEffect(() => {
@@ -30,7 +36,7 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
   }, []);
 
   // Le plus rapide parmi les bonnes réponses.
-  const fastest = r.votes.filter((v) => v.points > 0).sort((a, b) => a.ms - b.ms)[0];
+  const fastest = r.votes.filter((v) => r.owners.includes(v.personId)).sort((a, b) => a.ms - b.ms)[0];
   const fastestPlayer = fastest && state.players.find((p) => p.id === fastest.playerId);
 
   const counts = state.candidates.map((id) => ({ id, count: r.votes.filter((v) => v.personId === id).length }));
@@ -107,26 +113,46 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           initial={{ opacity: 0, y: 16, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
           transition={{ delay: 1.4, type: "spring", stiffness: 220, damping: 18 }}
-          className={`flex flex-col items-center gap-1 rounded-xl px-4 py-3 ${correct ? "bg-good/15 text-good" : "bg-surface-2 text-muted"}`}
+          className={`flex flex-col items-center gap-1 rounded-xl px-4 py-3 ${
+            correct ? "bg-good/15 text-good" : penalized ? "border border-accent/60 bg-accent-soft text-text" : "bg-surface-2 text-muted"
+          }`}
         >
-          <span className="flex items-center justify-center gap-3 text-lg font-bold">
-            {correct ? <Check size={22} strokeWidth={3} /> : <X size={22} strokeWidth={3} />}
-            {correct ? (
-              <span>
-                Bien vu ! +<NumberFlow value={shownPoints} /> points
-              </span>
-            ) : (
-              <span>Raté, 0 point</span>
-            )}
+          <span className="flex items-center justify-center gap-3 text-center text-lg font-bold">
+            {correct ? <Check size={22} strokeWidth={3} className="shrink-0" /> : <X size={22} strokeWidth={3} className="shrink-0" />}
+            <span>
+              {penalized ? (rightAnswer ? "Bien vu, mais c'est aussi ton morceau !" : "C'était ton morceau !") : rightAnswer ? "Bien vu !" : "Raté,"}{" "}
+              {mine.points > 0 && "+"}
+              <NumberFlow value={shownPoints} /> point{Math.abs(mine.points) > 1 ? "s" : ""}
+            </span>
           </span>
-          {correct && (
+          {(rightAnswer || penalized) && (
             <span className="text-center text-xs font-medium text-muted">
-              {BASE_POINTS} bonne réponse · +{mine.difficulty} difficulté · +{mine.speed} rapidité ({formatSeconds(mine.ms)})
+              {[
+                rightAnswer && `${BASE_POINTS} bonne réponse`,
+                rightAnswer && `+${mine.difficulty} difficulté`,
+                rightAnswer && `+${mine.speed} rapidité (${formatSeconds(mine.ms)})`,
+                penalized && `−${mine.penalty} ${mine.personId === NO_VOTE ? "pas de vote sur ton propre morceau" : "tu n'as pas voté pour toi"}`,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
             </span>
           )}
         </motion.div>
       ) : (
         <p className="text-center text-muted">Tu n&apos;as pas voté pour ce morceau.</p>
+      )}
+
+      {missed.length > 0 && (
+        <motion.p
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 1.8 }}
+          className="text-center text-sm text-muted"
+        >
+          Aïe : <span className="font-semibold text-text">{missedNames.join(", ").replace(/, ([^,]*)$/, " et $1")}</span>{" "}
+          {missed.length > 1 ? "n'ont pas reconnu leur" : "n'a pas reconnu son"} propre morceau,{" "}
+          <span className="font-semibold text-accent-hover">−{OWNER_PENALTY}</span>
+        </motion.p>
       )}
 
       {fastestPlayer && state.players.length > 1 && (

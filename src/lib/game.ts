@@ -3,11 +3,11 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
-import { scoreTrack } from "./scoring";
+import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, PREVIEW_MS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -160,7 +160,8 @@ export async function createRoom(body: {
 }
 
 /**
- * Salons ouverts (en attente de joueurs). Au passage, les salons vides sont supprimés :
+ * Salons ouverts : en attente, ou déjà lancés (on peut les rejoindre si on fait partie des
+ * personnes présentes). Au passage, les salons vides sont supprimés :
  * l'accueil interroge cette liste toutes les quelques secondes, pas besoin de minuterie.
  */
 export async function listOpenRooms(): Promise<OpenRoom[]> {
@@ -174,12 +175,20 @@ export async function listOpenRooms(): Promise<OpenRoom[]> {
       await s.deleteRoom(room.id, room.code);
       continue;
     }
-    if (room.status !== "lobby") continue;
+    if (room.status === "finished") continue;
+    let round: OpenRoom["round"] = null;
+    if (room.status === "playing") {
+      const total = (await s.listTracks(room.id)).filter((t) => t.position !== null).length;
+      round = { index: room.current_index, total };
+    }
     out.push({
       code: room.code,
       hostPseudo: players.find((p) => p.id === room.host_player_id)?.pseudo ?? "?",
       persons: room.present_persons,
       playerCount: players.length,
+      status: room.status,
+      round,
+      freePersons: room.present_persons.filter((id) => !players.some((p) => p.person_id === id)),
     });
   }
   return out;
@@ -604,22 +613,40 @@ function answerMs(v: VoteRow, track: TrackRow): number {
   return Math.max(0, at - (track.starts_at ?? at));
 }
 
-/** Fenêtre du bonus de rapidité : le temps de vote, ou la durée de l'extrait sans limite. */
-function speedWindow(track: TrackRow): number {
-  return track.vote_ends_at && track.starts_at ? track.vote_ends_at - track.starts_at : PREVIEW_MS;
-}
-
-function scoreVotes(votes: VoteRow[], track: TrackRow) {
-  const withMs = votes.map((v) => ({ id: v.id, voted_person: v.voted_person, ms: answerMs(v, track) }));
-  return scoreTrack(withMs, track.owners, speedWindow(track));
+function scoreVotes(room: RoomRow, votes: VoteRow[], track: TrackRow, players: PlayerRow[]) {
+  const personOf = new Map(players.map((p) => [p.id, p.person_id]));
+  const withMs = votes.map((v) => ({
+    id: v.id,
+    voted_person: v.voted_person,
+    voter_person: personOf.get(v.player_id) ?? "",
+    ms: answerMs(v, track),
+  }));
+  return scoreTrack(withMs, track.owners, speedWindowMs(settingsOf(room)));
 }
 
 async function reveal(room: RoomRow, track: TrackRow) {
   const s = store();
   const won = await s.transitionTrack(track.id, "voting", { status: "revealed", revealed_at: Date.now() });
   if (!won) return;
-  const votes = (await s.listVotes(room.id)).filter((v) => v.track_id === track.id);
-  await s.setVotePoints(scoreVotes(votes, track).map(({ id, points }) => ({ id, points })));
+  const [votes, players] = await Promise.all([s.listVotes(room.id), s.listPlayers(room.id)]);
+  const trackVotes = votes.filter((v) => v.track_id === track.id);
+  await s.setVotePoints(scoreVotes(room, trackVotes, track, players).map(({ id, points }) => ({ id, points })));
+  // Propriétaire qui n'a pas voté du tout : malus aussi (sauf s'il est arrivé pendant la manche).
+  for (const p of players) {
+    const owner = track.owners.includes(p.person_id);
+    const wasThere = track.starts_at === null || Date.parse(p.joined_at) <= track.starts_at;
+    if (!owner || !wasThere || trackVotes.some((v) => v.player_id === p.id)) continue;
+    await s.upsertVote({
+      id: randomUUID(),
+      room_id: room.id,
+      track_id: track.id,
+      player_id: p.id,
+      voted_person: NO_VOTE,
+      points: -OWNER_PENALTY,
+      voted_at: null,
+      created_at: nowIso(),
+    });
+  }
   await s.updateRoom(room.id, {});
 }
 
@@ -693,6 +720,9 @@ export async function vote(code: string, token: string | null, body: { trackId?:
   // Même choix qu'avant : on ne touche à rien, pour ne pas relancer le chrono.
   const previous = (await store().listVotes(room.id)).find((v) => v.track_id === track.id && v.player_id === me.id);
   if (previous?.voted_person === personId) return { ms: answerMs(previous, track) };
+  if (previous && track.vote_ends_at && now > track.vote_ends_at - VOTE_RULES.lockLast) {
+    throw new GameError(409, "Vote verrouillé : dans les 5 dernières secondes, on ne change plus d'avis.");
+  }
   const row: VoteRow = {
     id: randomUUID(),
     room_id: room.id,
@@ -704,9 +734,22 @@ export async function vote(code: string, token: string | null, body: { trackId?:
     created_at: nowIso(),
   };
   await store().upsertVote(row);
+  if (!previous) await cutVoteTime(room, track.id);
   await store().updateRoom(room.id, {});
   await maybeAutoReveal(room);
   return { ms: answerMs(row, track) };
+}
+
+/** Premier vote d'un joueur : le chrono perd 10 s, sans descendre sous 5 s pour les autres. */
+async function cutVoteTime(room: RoomRow, trackId: string) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const { track } = await currentTrack(room);
+    if (!track || track.id !== trackId || track.status !== "voting" || !track.vote_ends_at) return;
+    const floor = Date.now() + VOTE_RULES.minLeftAfterCut;
+    const next = Math.min(track.vote_ends_at, Math.max(floor, track.vote_ends_at - VOTE_RULES.cutPerVote));
+    if (next === track.vote_ends_at) return;
+    if (await store().shrinkVoteEnd(track.id, track.vote_ends_at, next)) return;
+  }
 }
 
 export async function forceReveal(code: string, token: string | null) {
@@ -796,7 +839,7 @@ export async function getState(code: string, token: string | null): Promise<Room
       const trackVotes = votes.filter((v) => v.track_id === track.id);
       const revealed = track.status === "revealed" || track.status === "scoreboard";
       const myRow = trackVotes.find((v) => v.player_id === me.id);
-      const detail = revealed ? new Map(scoreVotes(trackVotes, track).map((d) => [d.id, d])) : null;
+      const detail = revealed ? new Map(scoreVotes(room, trackVotes, track, players).map((d) => [d.id, d])) : null;
       round = {
         index: room.current_index,
         total: positioned.length,
@@ -808,7 +851,7 @@ export async function getState(code: string, token: string | null): Promise<Room
         isLast: room.current_index + 1 >= positioned.length,
         myVote: myRow?.voted_person ?? null,
         myVoteMs: myRow ? answerMs(myRow, track) : null,
-        votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.map((v) => v.player_id) : undefined,
+        votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.filter((v) => v.voted_person !== NO_VOTE).map((v) => v.player_id) : undefined,
         reveal: revealed
           ? {
               title: track.title,
@@ -822,6 +865,7 @@ export async function getState(code: string, token: string | null): Promise<Room
                 points: v.points ?? 0,
                 difficulty: detail?.get(v.id)?.difficulty ?? 0,
                 speed: detail?.get(v.id)?.speed ?? 0,
+                penalty: detail?.get(v.id)?.penalty ?? 0,
                 ms: answerMs(v, track),
               })),
             }
@@ -852,7 +896,7 @@ export async function getState(code: string, token: string | null): Promise<Room
     let streak = 0;
     for (let i = revealedTracks.length - 1; i >= 0; i--) {
       const v = mine.find((x) => x.track_id === revealedTracks[i].id);
-      if (!v || !v.points) break;
+      if (!v || (v.points ?? 0) <= 0) break;
       streak++;
     }
     return {

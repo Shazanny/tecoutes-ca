@@ -35,6 +35,21 @@ export const TIMING = {
 /** Durée d'un extrait Deezer (ms). Sert aussi de fenêtre au bonus de rapidité sans limite de temps. */
 export const PREVIEW_MS = 30_000;
 
+/** Pression sur le chrono (seulement avec un temps de vote limité). */
+export const VOTE_RULES = {
+  /** Chaque premier vote d'un joueur retire ce temps au chrono… */
+  cutPerVote: 10_000,
+  /** …sans jamais laisser moins que ça aux autres pour voter. */
+  minLeftAfterCut: 5_000,
+  /** Pendant ces dernières secondes, on ne peut plus changer d'avis. */
+  lockLast: 5_000,
+} as const;
+
+/** Fenêtre du bonus de rapidité : le temps de vote choisi (pas le chrono raccourci), ou 30 s sans limite. */
+export function speedWindowMs(settings: Settings): number {
+  return settings.voteSeconds > 0 ? settings.voteSeconds * 1000 : PREVIEW_MS;
+}
+
 export type RoomStatus = "lobby" | "preparing" | "playing" | "finished";
 /** Une manche : voting (annonce puis vote) → revealed → scoreboard. */
 export type TrackStatus = "pending" | "voting" | "revealed" | "scoreboard";
@@ -63,7 +78,18 @@ export type AccountView = {
   tracks: { title: string; artist: string; source: string | null }[];
 };
 
-export type ImportResult = { filename: string; ok: boolean; kept: number; rows: number; skipped: Record<string, number>; error?: string };
+export type ImportResult = {
+  filename: string;
+  ok: boolean;
+  kept: number;
+  rows: number;
+  skipped: Record<string, number>;
+  /** Titres qui n'étaient pas encore dans la bibliothèque (les autres y étaient déjà). */
+  fresh?: number;
+  /** Le fichier en a remplacé un autre (bouton « Remplacer »). */
+  replaced?: boolean;
+  error?: string;
+};
 
 export type PublicPlayer = {
   id: string;
@@ -82,7 +108,7 @@ export type RevealView = {
   cover: string | null;
   owners: string[];
   /** Détail des points : base + difficulté + rapidité ; `ms` = temps de réponse depuis le début de l'extrait. */
-  votes: { playerId: string; personId: string; points: number; difficulty: number; speed: number; ms: number }[];
+  votes: { playerId: string; personId: string; points: number; difficulty: number; speed: number; penalty: number; ms: number }[];
 };
 
 export type RoundView = {
@@ -156,4 +182,9 @@ export type OpenRoom = {
   hostPseudo: string;
   persons: string[];
   playerCount: number;
+  status: Exclude<RoomStatus, "finished">;
+  /** Partie en cours : manche actuelle (à partir de 0) et nombre total de manches. */
+  round: { index: number; total: number } | null;
+  /** Personnes présentes sans joueur : elles peuvent encore rejoindre, même partie lancée. */
+  freePersons: string[];
 };

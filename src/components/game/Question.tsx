@@ -5,8 +5,8 @@ import { Check, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { roomAction } from "@/lib/client";
-import { speedBonus } from "@/lib/scoring";
-import { PREVIEW_MS, type RoomState, type RoundView } from "@/lib/types";
+import { OWNER_PENALTY, speedBonus } from "@/lib/scoring";
+import { PREVIEW_MS, speedWindowMs, VOTE_RULES, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, ErrorText } from "../ui";
 import { Equalizer, formatSeconds, TimerRing } from "./shared";
 
@@ -23,14 +23,25 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
   const start = round.startsAt ?? now;
   const end = round.voteEndsAt ?? start + PREVIEW_MS;
   const left = Math.max(0, end - now);
-  const fraction = left / (end - start);
   const timeUp = round.voteEndsAt !== null && left <= 0;
-  const windowMs = end - start;
+  // Fenêtre d'origine : le chrono raccourci par les votes ne change pas le bonus de rapidité.
+  const windowMs = speedWindowMs(state.settings);
+  const fraction = left / windowMs;
+  // Dernières secondes : un vote déjà fait ne peut plus changer.
+  const locked = Boolean(myVote) && round.voteEndsAt !== null && left <= VOTE_RULES.lockLast && !timeUp;
+
+  // Le chrono vient d'être raccourci par un vote : on affiche « −10 s » à côté.
+  const [prevEnd, setPrevEnd] = useState(round.voteEndsAt);
+  const [cut, setCut] = useState<{ ms: number; at: number } | null>(null);
+  if (round.voteEndsAt !== prevEnd) {
+    if (prevEnd !== null && round.voteEndsAt !== null && round.voteEndsAt < prevEnd) setCut({ ms: prevEnd - round.voteEndsAt, at: round.voteEndsAt });
+    setPrevEnd(round.voteEndsAt);
+  }
   const myMs = clickMs ?? round.myVoteMs;
   const liveBonus = speedBonus(now - start, windowMs);
 
   const vote = async (personId: string) => {
-    if (timeUp || personId === myVote) return;
+    if (timeUp || locked || personId === myVote) return;
     setPending(personId);
     setClickMs(Math.max(0, now - start));
     setError("");
@@ -79,12 +90,31 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
               </p>
             )
           )}
+          <p className="text-xs text-muted">
+            {round.voteEndsAt !== null && <>Chaque vote retire {VOTE_RULES.cutPerVote / 1000} s au chrono. </>}
+            Si c&apos;est ton morceau, vote pour toi : sinon −{OWNER_PENALTY} points.
+          </p>
         </div>
-        <TimerRing
-          fraction={round.voteEndsAt ? fraction : 1 - Math.min(1, (now - start) / PREVIEW_MS)}
-          label={round.voteEndsAt ? String(Math.ceil(left / 1000)) : "∞"}
-          urgent={round.voteEndsAt !== null && left < 5000}
-        />
+        <div className="relative shrink-0">
+          <TimerRing
+            fraction={round.voteEndsAt ? fraction : 1 - Math.min(1, (now - start) / PREVIEW_MS)}
+            label={round.voteEndsAt ? String(Math.ceil(left / 1000)) : "∞"}
+            urgent={round.voteEndsAt !== null && left < 5000}
+          />
+          <AnimatePresence>
+            {cut && (
+              <motion.span
+                key={cut.at}
+                initial={{ opacity: 0, y: 4, scale: 0.8 }}
+                animate={{ opacity: [0, 1, 1, 0], y: -26, scale: 1 }}
+                transition={{ duration: 1.8, times: [0, 0.15, 0.7, 1] }}
+                className="pointer-events-none absolute inset-x-0 top-0 text-center text-sm font-bold text-accent-hover"
+              >
+                −{Math.round(cut.ms / 1000)} s
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
       </div>
 
       <div className={`grid grid-cols-2 gap-3 ${cols}`}>
@@ -97,10 +127,10 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
               key={id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0, transition: { delay: 0.05 * i } }}
-              whileHover={timeUp ? undefined : { y: -3 }}
-              whileTap={timeUp ? undefined : { scale: 0.96 }}
+              whileHover={timeUp || locked ? undefined : { y: -3 }}
+              whileTap={timeUp || locked ? undefined : { scale: 0.96 }}
               onClick={() => vote(id)}
-              disabled={timeUp}
+              disabled={timeUp || (locked && !selected)}
               aria-pressed={selected}
               className={`relative flex flex-col items-center gap-3 rounded-2xl border-2 p-5 transition-colors disabled:cursor-not-allowed ${
                 selected ? "border-accent bg-accent-soft" : "border-line bg-surface hover:border-muted"
@@ -150,7 +180,8 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
         ) : (
           <span>Les résultats tombent quand tout le monde a voté.</span>
         )}
-        {myVote && !timeUp && <span>Tu peux changer d&apos;avis, mais le chrono repart de ton nouveau choix.</span>}
+        {myVote && !timeUp && !locked && <span>Tu peux changer d&apos;avis jusqu&apos;à 5 s de la fin (le chrono repart de ton nouveau choix).</span>}
+        {locked && <span className="font-semibold text-text">Vote verrouillé</span>}
         {timeUp && <span className="font-semibold text-text">Temps écoulé !</span>}
       </div>
       <ErrorText>{error}</ErrorText>

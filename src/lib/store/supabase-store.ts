@@ -132,6 +132,10 @@ export const supabaseStore: Store = {
     if (rows[0]) await signal(rows[0].room_id);
     return rows.length > 0;
   },
+  async shrinkVoteEnd(id, expected, next) {
+    const rows = many(await db().from("tracks").update({ vote_ends_at: next }).eq("id", id).eq("vote_ends_at", expected).select("id"));
+    return rows.length > 0;
+  },
   async deleteTracks(ids) {
     if (ids.length) check(await db().from("tracks").delete().in("id", ids));
   },

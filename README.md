@@ -36,6 +36,10 @@ Le terminal affiche les adresses à donner aux autres :
 Tant que la partie n'a pas commencé, l'hôte peut changer les personnes présentes depuis le salon :
 **Ajouter quelqu'un**, ou retirer une personne qui ne s'est pas encore connectée.
 
+Une personne cochée au départ peut rejoindre même si la partie a commencé : le salon reste dans
+**Salons ouverts** (« En cours · manche 3 sur 18 ») tant que quelqu'un peut encore le rejoindre.
+Elle arrive à la manche en cours, avec 0 point.
+
 Un salon où plus personne n'a la page ouverte depuis 2 minutes est supprimé tout seul. L'hôte
 peut aussi le supprimer tout de suite avec **Fermer le salon**.
 
@@ -48,7 +52,8 @@ Raccourcis pour la version optimisée :
   liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
 
 Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
-Supabase est facultatif (voir plus bas).
+Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
+dossier que `data/`, par exemple pour tester sans toucher aux vraies parties.
 
 ## Réseau : si les autres n'arrivent pas à se connecter
 
@@ -81,18 +86,26 @@ Seul le PC qui lance le serveur est concerné.
 - L'ordre est mélangé : les morceaux de chacun sont étalés sur toute la partie, jamais deux fois de
   suite la même personne quand c'est possible.
 - Chacun vote, y compris le propriétaire, qui peut voter pour lui-même : il faut se souvenir de
-  ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'aux résultats, mais le chrono
-  repart du nouveau choix.
+  ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'à 5 secondes de la fin, mais le
+  chrono du bonus de rapidité repart du nouveau choix.
+- **Chrono sous pression** (avec un temps de vote limité) : chaque premier vote retire 10 s au
+  chrono, sans jamais laisser moins de 5 s aux autres. Dans les 5 dernières secondes, les votes
+  sont verrouillés.
 - **Plusieurs propriétaires** : si le morceau est dans la bibliothèque de plusieurs personnes,
   voter pour n'importe laquelle compte comme une bonne réponse.
 - **Points** : une bonne réponse rapporte 50 points, plus deux bonus :
   - **difficulté**, jusqu'à +50 selon la part des joueurs qui se sont trompés : +0 si tout le
     monde a trouvé, +50 si on est seul à trouver ;
-  - **rapidité**, jusqu'à +50 : le bonus baisse chaque seconde entre le début de l'extrait et la
-    fin du temps de vote (30 s sans limite). C'est le dernier choix qui compte : changer d'avis
-    relance le chrono.
+  - **rapidité**, jusqu'à +50 : le bonus baisse chaque seconde sur la durée de vote choisie
+    (30 s sans limite), même si le chrono est raccourci par les votes. C'est le dernier choix
+    qui compte : changer d'avis relance le chrono.
 
-  Une mauvaise réponse rapporte 0, même rapide. Maximum : 150 par manche. Pendant le vote, le
+  Une mauvaise réponse rapporte 0, même rapide. Maximum : 150 par manche.
+- **Malus du propriétaire** : −50 si le morceau est dans ta bibliothèque et que tu ne votes pas
+  pour toi, ou que tu ne votes pas du tout (sauf si tu es arrivé pendant la manche). Avec plusieurs
+  propriétaires, voter pour un autre propriétaire reste une bonne réponse, mais le malus s'ajoute.
+  La révélation montre qui n'a pas reconnu son propre morceau. Le score peut devenir négatif.
+- **À l'écran** : pendant le vote, le
   bonus de rapidité restant s'affiche en direct. À la révélation, chacun voit le détail de ses
   points et qui a été le plus rapide.
 - **Une partie en manches**, comme un quiz :
@@ -154,10 +167,12 @@ profil** en haut de l'accueil.
   la liste des personnes quand on crée un salon.
 - **Profils d'origine** (ceux de `data/persons.json`) : « J'ai déjà un profil », puis choisir un mot
   de passe à la première connexion. Tant que personne ne l'a fait, n'importe qui peut le réclamer.
-- **Musiques** : glisser un ou plusieurs exports CSV, dans les mêmes formats que plus haut. Le fichier
-  est converti tout de suite et seul le résultat est gardé : le jeu ne lit toujours aucun CSV. Un
-  fichier du même nom remplace l'ancien. Pour un profil d'origine, les imports s'ajoutent aux
-  exports de `data/players/`, sans doublons.
+- **Musiques** : **Ajouter des musiques** (ou glisser des fichiers) avec un ou plusieurs exports CSV,
+  dans les mêmes formats que plus haut. Un CSV de quelques titres suffit : ils rejoignent la liste,
+  sans doublons, et le résultat dit combien sont nouveaux. Rien n'est remplacé, même avec un nom
+  déjà utilisé. Chaque fichier importé peut être **remplacé** par un autre CSV ou **supprimé**.
+  Le fichier est converti tout de suite et seul le résultat est gardé : le jeu ne lit toujours
+  aucun CSV. Pour un profil d'origine, les imports s'ajoutent aux exports de `data/players/`.
 - **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
   par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
 - **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.

@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount } from "./persons";
+import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
 import type { AccountView, ImportResult } from "./types";
@@ -214,19 +214,37 @@ async function refreshCount(accountId: string) {
 // ---------------------------------------------------------------------------
 // Import de CSV
 
+/** « likes.csv » déjà pris → « likes (2).csv ». */
+function uniqueName(name: string, taken: string[]): string {
+  const lower = new Set(taken.map((t) => t.toLowerCase()));
+  if (!lower.has(name.toLowerCase())) return name;
+  const dot = name.lastIndexOf(".");
+  const [base, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ""];
+  for (let i = 2; ; i++) if (!lower.has(`${base} (${i})${ext}`.toLowerCase())) return `${base} (${i})${ext}`;
+}
+
 /**
  * Le CSV est converti tout de suite (même lecture que `npm run normalize`) et seuls les titres
- * sont gardés : le jeu ne lit jamais de CSV. Un fichier du même nom remplace l'ancien.
+ * sont gardés : le jeu ne lit jamais de CSV.
+ * - Sans `replaceId` : les fichiers s'ajoutent à la bibliothèque (rien n'est remplacé, même nom compris).
+ * - Avec `replaceId` : un seul fichier, qui prend la place de celui-là (bouton « Remplacer »).
  */
-export async function importLibraryFiles(token: string | null, files: File[]): Promise<ImportResult[]> {
+export async function importLibraryFiles(token: string | null, files: File[], replaceId?: string): Promise<ImportResult[]> {
   const account = await authAccount(token);
   if (files.length === 0) throw new GameError(400, "Choisis au moins un fichier CSV.");
   const existing = await store().listLibraryFiles(account.id);
+  const target = replaceId ? existing.find((f) => f.id === replaceId) : undefined;
+  if (replaceId && !target) throw new GameError(404, "Ce fichier n'existe plus : recharge la page.");
+  if (replaceId && files.length > 1) throw new GameError(400, "Choisis un seul fichier pour le remplacer.");
   const results: ImportResult[] = [];
   let count = existing.length;
+  const names = existing.filter((f) => f.id !== replaceId).map((f) => f.filename);
+  // Titres déjà connus, pour dire combien sont vraiment nouveaux (le fichier remplacé ne compte pas).
+  const known = libraryKeys([builtinLibrary(account.id), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
 
   for (const file of files) {
-    const filename = file.name.replace(/[\\/]/g, "_").slice(0, 120) || "bibliotheque.csv";
+    const original = file.name.replace(/[\\/]/g, "_").slice(0, 120) || "bibliotheque.csv";
+    const filename = uniqueName(original, names);
     const fail = (error: string) => results.push({ filename, ok: false, kept: 0, rows: 0, skipped: {}, error });
     if (!/\.(csv|tsv|txt)$/i.test(filename)) {
       fail("Ce n'est pas un fichier CSV (.csv, .tsv ou .txt).");
@@ -244,7 +262,7 @@ export async function importLibraryFiles(token: string | null, files: File[]): P
       fail(`Aucun titre trouvé${why ? ` (${why})` : ""}. Il faut au moins une colonne titre et une colonne artiste.`);
       continue;
     }
-    const previous = existing.find((f) => f.filename.toLowerCase() === filename.toLowerCase());
+    const previous = target;
     if (!previous && count >= MAX_FILES) {
       fail(`${MAX_FILES} fichiers maximum : supprime-en un avant d'en ajouter.`);
       continue;
@@ -262,7 +280,14 @@ export async function importLibraryFiles(token: string | null, files: File[]): P
     };
     await store().saveLibraryFile(row);
     if (!previous) count++;
-    results.push({ filename, ok: true, kept: unique.length, rows: report.rows, skipped });
+    names.push(filename);
+    let fresh = 0;
+    for (const key of libraryKeys(unique)) {
+      if (key.startsWith("dz:") || key.startsWith("isrc:")) continue;
+      if (!known.has(key)) fresh++;
+      known.add(key);
+    }
+    results.push({ filename, ok: true, kept: unique.length, rows: report.rows, skipped, fresh, replaced: Boolean(previous) });
   }
   await refreshCount(account.id);
   return results;

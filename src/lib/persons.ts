@@ -1,6 +1,7 @@
 import "server-only";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { dataDir } from "./paths";
 import { mergeTracks, type LibraryTrack } from "./import";
 import { getStore, type AccountRow } from "./store";
 import { trackKey } from "./text";
@@ -8,7 +9,7 @@ import type { PublicPerson } from "./types";
 
 // Le jeu ne lit jamais les CSV : seulement les JSON générés par `npm run normalize`
 // (profils d'origine) et les titres déjà convertis à l'import (profils créés dans le jeu).
-const DATA = join(process.cwd(), "data");
+const DATA = dataDir();
 export const DEFAULT_AVATAR = "/avatars/default.svg";
 
 type PersonConfig = { id: string; name: string; avatar: string | null };

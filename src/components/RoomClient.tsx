@@ -13,7 +13,7 @@ import { Results } from "./Results";
 import { Stage } from "./game/Stage";
 import { screen } from "./game/shared";
 import { Avatar, ErrorText, Logo, PlayerName } from "./ui";
-import { useAudio } from "./useAudio";
+import { useAudio, type AudioEngine } from "./useAudio";
 
 export function RoomClient({ code }: { code: string }) {
   const { state, error, refresh, serverNow } = useRoomState(code);
@@ -60,7 +60,7 @@ export function RoomClient({ code }: { code: string }) {
         <AnimatePresence mode="wait">
           <motion.div key={meInfo ? state.status : "join"} {...screen}>
             {!meInfo ? (
-              <JoinForm state={state} onJoined={refresh} />
+              <JoinForm state={state} audio={audio} onJoined={refresh} />
             ) : state.status === "lobby" ? (
               <Lobby state={state} audio={audio} refresh={refresh} />
             ) : state.status === "preparing" ? (
@@ -122,7 +122,7 @@ function Shell({ code, right, children }: { code: string; right?: React.ReactNod
   );
 }
 
-function JoinForm({ state, onJoined }: { state: RoomState; onJoined: () => void }) {
+function JoinForm({ state, audio, onJoined }: { state: RoomState; audio: AudioEngine; onJoined: () => void }) {
   // Connecté à un profil présent dans ce salon : il est choisi d'avance.
   const [identity, setIdentity] = useState(() => {
     const me = getAccountSession();
@@ -142,6 +142,8 @@ function JoinForm({ state, onJoined }: { state: RoomState; onJoined: () => void 
       className="card mx-auto w-full max-w-md space-y-4"
       onSubmit={async (e) => {
         e.preventDefault();
+        // Dans le clic : débloque le son, indispensable si la partie a déjà commencé.
+        void audio.unlock();
         setBusy(true);
         setError("");
         try {
@@ -161,8 +163,14 @@ function JoinForm({ state, onJoined }: { state: RoomState; onJoined: () => void 
         <h1 className="text-xl font-bold">Rejoindre le salon</h1>
         <p className="text-sm text-muted">
           {state.players.length} joueur{state.players.length > 1 ? "s" : ""} déjà là
-          {state.status !== "lobby" && " · la partie a commencé, tu voteras à partir du prochain morceau"}
         </p>
+        {state.status !== "lobby" && (
+          <p className="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
+            {state.status === "preparing"
+              ? "Le tirage des morceaux est en cours : tu arrives juste avant la première manche."
+              : "La partie a déjà commencé : tu la rejoins à la manche en cours, en partant de 0 point."}
+          </p>
+        )}
       </div>
       {free.length === 0 ? (
         <p className="text-sm text-muted">Toutes les personnes présentes ont déjà un joueur.</p>

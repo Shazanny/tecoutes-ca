@@ -167,6 +167,8 @@ export interface Store {
   insertTrack(row: TrackRow): Promise<boolean>;
   updateTrack(id: string, patch: TrackTiming & Partial<Pick<TrackRow, "position">>): Promise<void>;
   transitionTrack(id: string, from: TrackStatus, patch: TrackTiming): Promise<boolean>;
+  /** Change la fin du vote seulement si elle vaut encore `expected` (deux votes en même temps). */
+  shrinkVoteEnd(id: string, expected: number, next: number): Promise<boolean>;
   deleteTracks(ids: string[]): Promise<void>;
   resetGame(roomId: string): Promise<void>;
 

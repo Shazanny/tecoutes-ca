@@ -1,6 +1,6 @@
 "use client";
 
-import { Camera, Check, CircleAlert, FileSpreadsheet, LogOut, Pencil, Search, Trash2, Upload, X } from "lucide-react";
+import { Camera, Check, CircleAlert, FileSpreadsheet, LogOut, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/client";
@@ -184,12 +184,15 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
 
 function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
   const input = useRef<HTMLInputElement>(null);
+  const replaceInput = useRef<HTMLInputElement>(null);
+  const [replacing, setReplacing] = useState<{ id: string; filename: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
   const [results, setResults] = useState<ImportResult[]>([]);
   const [error, setError] = useState("");
 
-  const send = async (list: FileList | null) => {
+  /** Sans `replaceId`, les musiques s'ajoutent ; avec, le fichier choisi remplace celui-là. */
+  const send = async (list: FileList | null, replaceId?: string) => {
     if (!list || list.length === 0) return;
     const form = new FormData();
     for (const f of Array.from(list)) form.append("file", f);
@@ -197,14 +200,22 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
     setError("");
     setResults([]);
     try {
-      setResults(await api<ImportResult[]>("/api/accounts/me/library", { body: form, account: true, timeoutMs: 60000 }));
+      const path = replaceId ? `/api/accounts/me/library/${replaceId}` : "/api/accounts/me/library";
+      setResults(await api<ImportResult[]>(path, { body: form, account: true, timeoutMs: 60000 }));
       onChange();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+      setReplacing(null);
       if (input.current) input.current.value = "";
+      if (replaceInput.current) replaceInput.current.value = "";
     }
+  };
+
+  const pickReplacement = (id: string, filename: string) => {
+    setReplacing({ id, filename });
+    replaceInput.current?.click();
   };
 
   const remove = async (id: string, filename: string) => {
@@ -220,12 +231,17 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
 
   return (
     <section className="card space-y-4">
-      <div>
-        <h2 className="text-lg font-semibold">Mes musiques</h2>
-        <p className="text-sm text-muted">
-          Exports Spotify, Deezer, Apple Music ou YouTube Music en CSV. Un fichier du même nom remplace l&apos;ancien, les doublons sont
-          retirés.
-        </p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h2 className="text-lg font-semibold">Mes musiques</h2>
+          <p className="text-sm text-muted">
+            Exports Spotify, Deezer, Apple Music ou YouTube Music en CSV. Un CSV avec quelques titres suffit pour en ajouter : ils
+            rejoignent ta liste, sans doublons.
+          </p>
+        </div>
+        <button type="button" className="btn btn-primary shrink-0" onClick={() => input.current?.click()} disabled={busy}>
+          <Plus size={16} /> Ajouter des musiques
+        </button>
       </div>
 
       <button
@@ -250,9 +266,16 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
           <Upload size={28} className="text-accent" />
         </motion.span>
         <span className="font-semibold">{busy ? "Import en cours…" : "Glisse tes fichiers CSV ici"}</span>
-        <span className="text-sm text-muted">ou clique pour les choisir</span>
+        <span className="text-sm text-muted">ou clique pour les choisir : les musiques s&apos;ajoutent à ta liste</span>
       </button>
       <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv" multiple className="hidden" onChange={(e) => send(e.target.files)} />
+      <input
+        ref={replaceInput}
+        type="file"
+        accept=".csv,.tsv,.txt,text/csv"
+        className="hidden"
+        onChange={(e) => replacing && send(e.target.files, replacing.id)}
+      />
 
       <AnimatePresence>
         {results.length > 0 && (
@@ -265,7 +288,11 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
                 {r.ok ? <Check size={16} className="mt-0.5 shrink-0" /> : <CircleAlert size={16} className="mt-0.5 shrink-0 text-accent-hover" />}
                 <span>
                   <span className="font-semibold">{r.filename}</span> :{" "}
-                  {r.ok ? `${r.kept} titre${r.kept > 1 ? "s" : ""} gardé${r.kept > 1 ? "s" : ""} sur ${r.rows} ligne${r.rows > 1 ? "s" : ""}` : r.error}
+                  {r.ok
+                    ? `${r.replaced ? "remplacé, " : ""}${r.kept} titre${r.kept > 1 ? "s" : ""} lu${r.kept > 1 ? "s" : ""} sur ${r.rows} ligne${r.rows > 1 ? "s" : ""}, ${
+                        r.fresh ?? r.kept
+                      } nouveau${(r.fresh ?? r.kept) > 1 ? "x" : ""} dans ta liste`
+                    : r.error}
                   {r.ok && Object.keys(r.skipped).length > 0 && <span className="block text-xs text-muted">Ignorées : {skippedText(r.skipped)}</span>}
                 </span>
               </li>
@@ -297,7 +324,17 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
                     {Object.keys(f.skipped).length > 0 && ` · ignorées : ${skippedText(f.skipped)}`}
                   </span>
                 </span>
-                <button type="button" className="btn btn-ghost px-2" aria-label={`Retirer ${f.filename}`} onClick={() => remove(f.id, f.filename)}>
+                <button
+                  type="button"
+                  className="btn btn-ghost px-2"
+                  title="Remplacer par un autre CSV"
+                  aria-label={`Remplacer ${f.filename}`}
+                  disabled={busy}
+                  onClick={() => pickReplacement(f.id, f.filename)}
+                >
+                  <RefreshCw size={16} className={busy && replacing?.id === f.id ? "animate-spin" : ""} />
+                </button>
+                <button type="button" className="btn btn-ghost px-2" title="Supprimer" aria-label={`Retirer ${f.filename}`} onClick={() => remove(f.id, f.filename)}>
                   <Trash2 size={16} />
                 </button>
               </motion.li>

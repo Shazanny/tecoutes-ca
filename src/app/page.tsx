@@ -25,6 +25,8 @@ export default function Home() {
   }, []);
 
   const personOf = (id: string) => persons.find((p) => p.id === id);
+  // Une partie lancée n'apparaît que s'il reste quelqu'un pour la rejoindre, ou si j'y suis déjà.
+  const visible = rooms?.filter((r) => r.status === "lobby" || r.freePersons.length > 0 || getToken(r.code));
 
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
@@ -48,10 +50,10 @@ export default function Home() {
       <section className="card space-y-3">
         <h2 className="font-semibold">Salons ouverts</h2>
         {rooms === null && <p className="text-sm text-muted">Chargement…</p>}
-        {rooms?.length === 0 && <p className="text-sm text-muted">Aucun salon pour l&apos;instant. Crée le premier !</p>}
+        {visible?.length === 0 && <p className="text-sm text-muted">Aucun salon pour l&apos;instant. Crée le premier !</p>}
         <ul className="space-y-2">
           <AnimatePresence initial={false}>
-          {rooms?.map((r) => (
+          {visible?.map((r) => (
             <motion.li
               layout
               key={r.code}
@@ -62,13 +64,23 @@ export default function Home() {
             >
               <div className="flex -space-x-2">
                 {r.persons.slice(0, 6).map((id) => (
-                  <Avatar key={id} person={personOf(id)} size={32} />
+                  <Avatar key={id} person={personOf(id)} size={32} dim={r.status !== "lobby" && !r.freePersons.includes(id)} />
                 ))}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-semibold">Salon de {r.hostPseudo}</p>
-                <p className="text-xs text-muted">
+                <p className="flex items-center gap-2 truncate text-sm font-semibold">
+                  Salon de {r.hostPseudo}
+                  {r.status !== "lobby" && (
+                    <span className="shrink-0 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent-hover">
+                      {r.round ? `En cours · manche ${r.round.index + 1} sur ${r.round.total}` : "Tirage en cours"}
+                    </span>
+                  )}
+                </p>
+                <p className="truncate text-xs text-muted">
                   Code <span className="font-mono text-text">{r.code}</span> · {r.playerCount} joueur{r.playerCount > 1 ? "s" : ""}
+                  {r.status !== "lobby" &&
+                    r.freePersons.length > 0 &&
+                    ` · peut encore rejoindre : ${r.freePersons.map((id) => personOf(id)?.name ?? id).join(", ")}`}
                 </p>
               </div>
               <Link href={`/salon/${r.code}`} className="btn btn-ghost">

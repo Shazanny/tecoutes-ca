@@ -4,16 +4,17 @@
 
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { dataDir } from "../paths";
 import type { AccountRow, CacheRow, LibraryFileRow, PickRow, PlayerRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
 type Db = { rooms: RoomRow[]; players: PlayerRow[]; picks: PickRow[]; tracks: TrackRow[]; votes: VoteRow[] };
 
-const DIR = join(process.cwd(), "data", "local-db");
+const DIR = dataDir("local-db");
 const DB_FILE = join(DIR, "db.json");
 const CACHE_FILE = join(DIR, "deezer-cache.json");
 
 // Profils créés depuis le jeu : à part des parties, pour pouvoir vider data/local-db sans les perdre.
-const ACCOUNTS_DIR = join(process.cwd(), "data", "accounts");
+const ACCOUNTS_DIR = dataDir("accounts");
 const ACCOUNTS_FILE = join(ACCOUNTS_DIR, "accounts.json");
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 
@@ -185,6 +186,13 @@ export const fileStore: Store = {
       const t = db.tracks.find((x) => x.id === id);
       if (!t || t.status !== from) return false;
       Object.assign(t, patch);
+      return true;
+    }),
+  shrinkVoteEnd: (id, expected, next) =>
+    mutate((db) => {
+      const t = db.tracks.find((x) => x.id === id);
+      if (!t || t.vote_ends_at !== expected) return false;
+      t.vote_ends_at = next;
       return true;
     }),
   deleteTracks: (ids) =>
