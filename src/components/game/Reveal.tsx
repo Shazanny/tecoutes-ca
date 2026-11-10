@@ -218,9 +218,12 @@ function VoteChart({ state, reveal }: { state: RoomState; reveal: NonNullable<Ro
               ))}
             </motion.div>
           </div>
-          <span className="flex w-7 shrink-0 items-center justify-end gap-0.5 text-lg font-bold tabular-nums">
+          {/* Le ✓ flotte à droite du chiffre : les chiffres restent alignés d'une ligne à l'autre. */}
+          <span className="relative mr-4 w-6 shrink-0 text-center text-lg font-bold tabular-nums">
             {row.voters.length}
-            {row.owner && <Check size={14} strokeWidth={3} className="text-accent-hover" />}
+            {row.owner && (
+              <Check size={14} strokeWidth={3} className="absolute left-full top-1/2 ml-0.5 -translate-y-1/2 text-accent-hover" />
+            )}
           </span>
         </div>
       ))}
