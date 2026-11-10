@@ -82,6 +82,16 @@ Une personne cochée au départ peut rejoindre même si la partie a commencé : 
 **Salons ouverts** (« En cours · manche 3 sur 18 ») tant que quelqu'un peut encore le rejoindre.
 Elle arrive à la manche en cours, avec 0 point.
 
+**Joueur absent** : un joueur dont la page ne répond plus depuis 15 s (onglet fermé, PC en veille,
+réseau coupé) est compté absent. S'il n'a pas voté, la manche ne l'attend plus : les résultats
+tombent dès que les joueurs connectés ont voté, et il n'a pas le malus du propriétaire. Un joueur
+connecté qui n'a pas encore cliqué, lui, est toujours attendu. S'il n'y a plus personne de
+connecté, la partie attend que quelqu'un revienne.
+
+**Reprendre sa place** : un absent peut revenir depuis un autre appareil ou un autre navigateur. Dans
+« Qui es-tu ? », sa personne est marquée « absent : reprendre sa place ». Il garde ses points, et
+son ancien onglet ne peut plus jouer. La place d'un joueur connecté, elle, ne peut pas être prise.
+
 Un salon où plus personne n'a la page ouverte depuis 2 minutes est supprimé tout seul. L'hôte
 peut aussi le supprimer tout de suite avec **Fermer le salon**.
 
@@ -173,7 +183,8 @@ Seul le PC qui lance le serveur est concerné.
 
   Une mauvaise réponse rapporte 0, même rapide. Maximum : 150 par manche.
 - **Malus du propriétaire** : −50 si le morceau est dans ta bibliothèque et que tu ne votes pas
-  pour toi, ou que tu ne votes pas du tout (sauf si tu es arrivé pendant la manche). Avec plusieurs
+  pour toi, ou que tu ne votes pas du tout (sauf si tu es arrivé pendant la manche ou si tu es
+  absent). Avec plusieurs
   propriétaires, voter pour un autre propriétaire reste une bonne réponse, mais le malus s'ajoute.
   La révélation montre qui n'a pas reconnu son propre morceau. Le score peut devenir négatif.
 - **À l'écran** : pendant le vote, le
@@ -182,7 +193,8 @@ Seul le PC qui lance le serveur est concerné.
 - **Une partie en manches**, comme un quiz :
   1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1, GO! en pop-up plein écran style arcade (une couleur par étape).
   2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
-     Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tout le monde a voté.
+     Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tous les joueurs
+     connectés ont voté (voir « Joueur absent »).
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail
      et le joueur le plus rapide. La répartition montre **qui a voté pour qui** : une barre par
      personne, avec dedans la photo et le nom de ceux qui l'ont choisie, et ceux qui n'ont pas voté.

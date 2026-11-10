@@ -150,6 +150,8 @@ function JoinForm({ state, audio, onJoined }: { state: RoomState; audio: AudioEn
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const free = state.presentPersons.filter((p) => !state.takenPersons.includes(p.id));
+  const resuming = state.resumablePersons.includes(identity.personId);
+  const chosenName = state.presentPersons.find((p) => p.id === identity.personId)?.name;
 
   if (state.status === "finished") {
     return <div className="card text-center text-muted">Cette partie est terminée.</div>;
@@ -182,22 +184,35 @@ function JoinForm({ state, audio, onJoined }: { state: RoomState; audio: AudioEn
         <p className="text-sm text-muted">
           {state.players.length} joueur{state.players.length > 1 ? "s" : ""} déjà là
         </p>
-        {state.status !== "lobby" && (
+        {resuming ? (
           <p className="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
-            {state.status === "preparing"
-              ? "Le tirage des morceaux est en cours : tu arrives juste avant la première manche."
-              : "La partie a déjà commencé : tu la rejoins à la manche en cours, en partant de 0 point."}
+            {chosenName} n&apos;est plus connecté : tu reprends sa place{state.status === "lobby" ? "" : ", avec ses points"}. Son
+            ancien onglet ne pourra plus jouer.
           </p>
+        ) : (
+          state.status !== "lobby" && (
+            <p className="mt-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
+              {state.status === "preparing"
+                ? "Le tirage des morceaux est en cours : tu arrives juste avant la première manche."
+                : "La partie a déjà commencé : tu la rejoins à la manche en cours, en partant de 0 point."}
+            </p>
+          )
         )}
       </div>
       {free.length === 0 ? (
         <p className="text-sm text-muted">Toutes les personnes présentes ont déjà un joueur.</p>
       ) : (
-        <IdentityForm persons={state.presentPersons} taken={state.takenPersons} value={identity} onChange={setIdentity} />
+        <IdentityForm
+          persons={state.presentPersons}
+          taken={state.takenPersons}
+          resumable={state.resumablePersons}
+          value={identity}
+          onChange={setIdentity}
+        />
       )}
       <ErrorText>{error}</ErrorText>
       <button className="btn btn-primary w-full" disabled={busy || !free.some((p) => p.id === identity.personId)}>
-        {busy ? "Connexion…" : "Entrer dans le salon"}
+        {busy ? "Connexion…" : resuming ? "Reprendre ma place" : "Entrer dans le salon"}
       </button>
     </form>
   );

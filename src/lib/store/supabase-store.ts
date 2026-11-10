@@ -99,6 +99,22 @@ export const supabaseStore: Store = {
   async touchPlayer(id, at) {
     check(await db().from("players").update({ seen_at: at }).eq("id", id));
   },
+  async resumePlayer(roomId, personId, staleBefore, patch) {
+    // Mise à jour conditionnelle : si le joueur est revenu entre-temps, rien ne change.
+    // seen_at vide : joueur d'une ancienne version, sans présence notée.
+    const rows = many(
+      await db()
+        .from("players")
+        .update(patch)
+        .eq("room_id", roomId)
+        .eq("person_id", personId)
+        .or(`seen_at.lt.${Math.floor(staleBefore)},seen_at.is.null`)
+        .select("id"),
+    );
+    if (!rows.length) return false;
+    await signal(roomId);
+    return true;
+  },
 
   async listPicks(roomId) {
     return many(await db().from("picks").select("*").eq("room_id", roomId).order("created_at"));

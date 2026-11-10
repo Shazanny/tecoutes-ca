@@ -20,12 +20,22 @@ export class GameError extends Error {
 
 const store = () => getStore();
 const nowIso = () => new Date().toISOString();
-/** Un joueur est noté « présent » au plus une fois toutes les 30 s (évite d'écrire à chaque rafraîchissement). */
-const SEEN_EVERY_MS = 30_000;
+/**
+ * Un joueur est noté « présent » au plus une fois toutes les 3 s : assez souvent pour repérer
+ * un absent en quelques secondes, sans écrire à chaque rafraîchissement.
+ */
+const SEEN_EVERY_MS = 3_000;
+/**
+ * Absent : son navigateur n'a plus demandé l'état du salon depuis 15 s (onglet fermé, PC en veille,
+ * réseau coupé). S'il n'a pas voté, il ne bloque plus la manche, et sa place peut être reprise
+ * depuis un autre appareil. Un joueur là mais qui n'a pas encore cliqué, lui, n'est pas absent.
+ */
+const ABSENT_AFTER_MS = 15_000;
 /** Salon vide : personne n'y est revenu depuis 2 minutes (onglets fermés). Il est alors supprimé. */
 const EMPTY_AFTER_MS = 2 * 60_000;
 
 const lastSeen = (p: PlayerRow) => p.seen_at ?? Date.parse(p.joined_at);
+const isAbsent = (p: PlayerRow, now = Date.now()) => now - lastSeen(p) > ABSENT_AFTER_MS;
 
 /**
  * Plus personne sur le salon. La dernière activité du salon (création, votes, phases) compte aussi :
@@ -188,7 +198,8 @@ export async function listOpenRooms(): Promise<OpenRoom[]> {
       playerCount: players.length,
       status: room.status,
       round,
-      freePersons: room.present_persons.filter((id) => !players.some((p) => p.person_id === id)),
+      // Une personne dont le joueur est absent est libre aussi : on peut reprendre sa place.
+      freePersons: room.present_persons.filter((id) => !players.some((p) => p.person_id === id && !isAbsent(p, now))),
     });
   }
   return out;
@@ -210,9 +221,17 @@ export async function joinRoom(code: string, body: { pseudo?: unknown; personId?
     joined_at: nowIso(),
     seen_at: Date.now(),
   };
-  const ok = await store().insertPlayer(player);
-  const name = persons.find((p) => p.id === personId)?.name ?? personId;
-  if (!ok) throw new GameError(409, `${name} est déjà pris par un autre joueur.`);
+  if (!(await store().insertPlayer(player))) {
+    // Personne déjà prise : si son joueur est absent (onglet fermé, autre appareil…), on reprend
+    // sa place avec ses points. Son ancien navigateur n'y a plus accès.
+    const resumed = await store().resumePlayer(room.id, personId, Date.now() - ABSENT_AFTER_MS, {
+      token: player.token,
+      pseudo: player.pseudo,
+      seen_at: Date.now(),
+    });
+    const name = persons.find((p) => p.id === personId)?.name ?? personId;
+    if (!resumed) throw new GameError(409, `${name} est déjà pris par un autre joueur.`);
+  }
   await store().updateRoom(room.id, {});
   return { token: player.token };
 }
@@ -637,11 +656,13 @@ async function reveal(room: RoomRow, track: TrackRow) {
   const [votes, players] = await Promise.all([s.listVotes(room.id), s.listPlayers(room.id)]);
   const trackVotes = votes.filter((v) => v.track_id === track.id);
   await s.setVotePoints(scoreVotes(room, trackVotes, track, players).map(({ id, points }) => ({ id, points })));
-  // Propriétaire qui n'a pas voté du tout : malus aussi (sauf s'il est arrivé pendant la manche).
+  // Propriétaire qui n'a pas voté du tout : malus aussi, sauf s'il est arrivé pendant la manche
+  // ou s'il est absent (il n'a pas pu entendre le morceau).
+  const now = Date.now();
   for (const p of players) {
     const owner = track.owners.includes(p.person_id);
     const wasThere = track.starts_at === null || Date.parse(p.joined_at) <= track.starts_at;
-    if (!owner || !wasThere || trackVotes.some((v) => v.player_id === p.id)) continue;
+    if (!owner || !wasThere || isAbsent(p, now) || trackVotes.some((v) => v.player_id === p.id)) continue;
     await s.upsertVote({
       id: randomUUID(),
       room_id: room.id,
@@ -696,18 +717,30 @@ async function tick(room: RoomRow): Promise<boolean> {
   const { track, positioned } = await currentTrack(room);
   if (!track) return false;
   const end = phaseEndsAt(room, track);
-  if (end === null || Date.now() < end + 250) return false;
+  if (end === null || Date.now() < end + 250) {
+    // Un joueur vient de passer absent : les votes des autres suffisent peut-être déjà.
+    return track.status === "voting" && maybeAutoReveal(room, track);
+  }
   await advance(room, track, positioned);
   return true;
 }
 
-/** Quand tout le monde a voté, les résultats tombent. */
-async function maybeAutoReveal(room: RoomRow) {
-  const { track } = await currentTrack(room);
-  if (!track || track.status !== "voting") return;
+/**
+ * Quand tous les joueurs présents ont voté, les résultats tombent. Un absent qui n'a pas voté ne
+ * bloque pas la manche ; quelqu'un qui est là mais n'a pas encore cliqué, si. S'il n'y a plus
+ * personne de présent, on ne révèle rien : la partie attend que quelqu'un revienne.
+ */
+async function maybeAutoReveal(room: RoomRow, current?: TrackRow): Promise<boolean> {
+  const track = current ?? (await currentTrack(room)).track;
+  if (!track || track.status !== "voting") return false;
+  const now = Date.now();
+  if (track.starts_at !== null && now < track.starts_at) return false;
   const [players, votes] = await Promise.all([store().listPlayers(room.id), store().listVotes(room.id)]);
   const voted = new Set(votes.filter((v) => v.track_id === track.id).map((v) => v.player_id));
-  if (players.length > 0 && players.every((p) => voted.has(p.id))) await reveal(room, track);
+  const someoneHere = players.some((p) => !isAbsent(p, now));
+  if (!someoneHere || !players.every((p) => voted.has(p.id) || isAbsent(p, now))) return false;
+  await reveal(room, track);
+  return true;
 }
 
 export async function vote(code: string, token: string | null, body: { trackId?: unknown; personId?: unknown }) {
@@ -809,13 +842,18 @@ export async function previewFor(code: string, token: string | null) {
 
 export async function getState(code: string, token: string | null): Promise<RoomState> {
   let room = await loadRoom(code);
-  // Une phase est terminée (temps de vote écoulé, enchaînement automatique) : on avance.
-  if (await tick(room)) room = await loadRoom(code);
   const s = store();
+  // Présence notée avant d'avancer : celui qui demande l'état est là, même s'il revient d'un
+  // onglet en veille. Sinon il pourrait être compté absent juste au moment où il revient.
+  const caller = token ? await s.getPlayerByToken(room.id, token) : null;
+  if (caller && Date.now() - lastSeen(caller) > SEEN_EVERY_MS) await s.touchPlayer(caller.id, Date.now());
+  // Une phase est terminée (temps de vote écoulé, tout le monde a voté, enchaînement automatique) : on avance.
+  if (await tick(room)) room = await loadRoom(code);
   const settings = settingsOf(room);
   const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
-  if (me && Date.now() - lastSeen(me) > SEEN_EVERY_MS) await s.touchPlayer(me.id, Date.now());
+  const now = Date.now();
+  const absentIds = new Set(players.filter((p) => p.id !== me?.id && isAbsent(p, now)).map((p) => p.id));
   const persons = await getPersons();
   const presentPersons = room.present_persons
     .map((id) => persons.find((p) => p.id === id))
@@ -924,8 +962,16 @@ export async function getState(code: string, token: string | null): Promise<Room
     presentPersons,
     players: players
       .sort((a, b) => a.joined_at.localeCompare(b.joined_at))
-      .map((p) => ({ id: p.id, pseudo: p.pseudo, personId: p.person_id, isHost: p.id === room.host_player_id, ready: p.ready })),
-    takenPersons: players.map((p) => p.person_id),
+      .map((p) => ({
+        id: p.id,
+        pseudo: p.pseudo,
+        personId: p.person_id,
+        isHost: p.id === room.host_player_id,
+        ready: p.ready,
+        absent: absentIds.has(p.id),
+      })),
+    takenPersons: players.filter((p) => !absentIds.has(p.id)).map((p) => p.person_id),
+    resumablePersons: players.filter((p) => absentIds.has(p.id)).map((p) => p.person_id),
     me: me ? { playerId: me.id, personId: me.person_id, pseudo: me.pseudo, isHost: me.id === room.host_player_id } : null,
     myPicks: me
       ? picks.filter((p) => p.person_id === me.person_id).map((p) => ({ id: p.id, title: p.title, artist: p.artist, cover: p.cover }))

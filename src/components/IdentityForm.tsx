@@ -13,11 +13,14 @@ export type Identity = { personId: string; pseudo: string };
 export function IdentityForm({
   persons,
   taken = [],
+  resumable = [],
   value,
   onChange,
 }: {
   persons: PublicPerson[];
   taken?: string[];
+  /** Personnes dont le joueur est absent : on peut reprendre leur place. */
+  resumable?: string[];
   value: Identity & { useName: boolean };
   onChange: (v: Identity & { useName: boolean }) => void;
 }) {
@@ -45,7 +48,7 @@ export function IdentityForm({
             {persons.map((p) => (
               <option key={p.id} value={p.id} disabled={taken.includes(p.id)}>
                 {p.name}
-                {taken.includes(p.id) ? " (déjà pris)" : ""}
+                {taken.includes(p.id) ? " (déjà pris)" : resumable.includes(p.id) ? " (absent : reprendre sa place)" : ""}
               </option>
             ))}
           </select>

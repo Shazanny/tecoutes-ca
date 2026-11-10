@@ -157,6 +157,11 @@ export interface Store {
   deletePlayer(id: string): Promise<void>;
   /** Note que le joueur est encore là (sans prévenir les autres navigateurs). */
   touchPlayer(id: string, at: number): Promise<void>;
+  /**
+   * Reprend la place du joueur de cette personne (nouveau jeton, mêmes points), seulement s'il
+   * n'a plus donné signe de vie depuis `staleBefore` (ms). false s'il est revenu entre-temps.
+   */
+  resumePlayer(roomId: string, personId: string, staleBefore: number, patch: Pick<PlayerRow, "token" | "pseudo" | "seen_at">): Promise<boolean>;
 
   listPicks(roomId: string): Promise<PickRow[]>;
   insertPick(row: PickRow): Promise<boolean>;
