@@ -12,6 +12,7 @@
     "build": "next build",
     "start": "node scripts/serve.mjs --prod",
     "partie": "npm run build && npm run start",
+    "simulation": "node scripts/simulation.mjs",
     "normalize": "tsx scripts/normalize.ts",
     "test:import": "tsx scripts/test-import.ts",
     "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
