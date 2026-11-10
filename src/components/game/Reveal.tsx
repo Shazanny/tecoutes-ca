@@ -12,7 +12,7 @@ import { ArcadeCallout, CALLOUT_HOLD_MS, CALLOUT_SHOW_AT_MS } from "./ArcadeCall
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
 /** Écart entre deux lignes de votes qui arrivent (en secondes). */
-const ROW_STEP = 0.28;
+const ROW_STEP = 0.2;
 
 /** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat. */
 export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
@@ -50,7 +50,7 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
 
   // Déroulé (en secondes) : le morceau et son propriétaire, l'annonce qui se pose en badge, puis les
   // votes ligne par ligne, et enfin ton résultat.
-  const votesAt = callout ? (CALLOUT_SHOW_AT_MS + CALLOUT_HOLD_MS) / 1000 + 0.2 : 1.4;
+  const votesAt = callout ? (CALLOUT_SHOW_AT_MS + CALLOUT_HOLD_MS) / 1000 + 0.1 : 1.2;
   const hasNoVoteRow = state.players.some((p) => !r.votes.some((v) => v.playerId === p.id && v.personId !== NO_VOTE));
   const voteRows = state.candidates.length + (hasNoVoteRow ? 1 : 0);
   const resultAt = votesAt + voteRows * ROW_STEP + 0.3;

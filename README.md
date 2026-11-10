@@ -188,7 +188,8 @@ Seul le PC qui lance le serveur est concerné.
      personne, avec dedans la photo et le nom de ceux qui l'ont choisie, et ceux qui n'ont pas voté.
      Ordre d'affichage : le morceau et à qui c'était, puis l'annonce (s'il y en a une), puis les
      votes ligne par ligne de haut en bas, et enfin ton résultat.
-     Selon les votes, une **annonce style arcade** claque à l'écran, puis reste en petit badge.
+     Selon les votes, le mot d'une **annonce style arcade** claque seul à l'écran, puis se pose en
+     petit badge avec une phrase qui explique en dessous.
      Une seule par manche : si plusieurs s'appliquent, **la plus rare gagne**. La fréquence vient de
      200 000 manches simulées.
 
