@@ -12,6 +12,7 @@ export const TONES: Record<CalloutTone, { fill: string; depth: string; glow: str
   purple: { fill: "#c084fc", depth: "#6b21a8", glow: "rgba(192, 132, 252, 0.5)" },
   cyan: { fill: "#22d3ee", depth: "#0e7490", glow: "rgba(34, 211, 238, 0.5)" },
   orange: { fill: "#fb923c", depth: "#c2410c", glow: "rgba(251, 146, 60, 0.55)" },
+  pink: { fill: "#f472b6", depth: "#be185d", glow: "rgba(244, 114, 182, 0.55)" },
 };
 
 /** Juste après « Dans la bibliothèque de » : le mot claque au centre de l'écran. */
