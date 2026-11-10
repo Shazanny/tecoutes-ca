@@ -46,3 +46,12 @@ next-env.d.ts
 /data/local-db/
 # profils créés depuis le jeu (mots de passe chiffrés, photos, titres importés)
 /data/accounts/
+
+# réglages propres à chaque poste : éditeur, gestionnaire de versions de Node, assistants IA
+/.node-version
+/.nvmrc
+/.vscode/
+/.idea/
+/.claude/
+/CLAUDE.md
+/AGENTS.md
