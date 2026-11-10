@@ -222,6 +222,12 @@ des morceaux est découpée en étapes de quelques secondes.
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |
+| `npm run typecheck` | Vérifie les types (comme la CI) |
+
+## Contribuer
+
+Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des CSV, build).
+Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Confidentialité
 

@@ -1,0 +1,36 @@
+name: Bug
+description: Quelque chose ne marche pas dans le jeu
+labels: [bug]
+body:
+  - type: textarea
+    id: quoi
+    attributes:
+      label: Ce qui s'est passé
+      description: Ce que tu as vu, et ce que tu attendais à la place.
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Pour le reproduire
+      placeholder: |
+        1. Créer un salon avec…
+        2. Lancer la partie…
+        3. …
+  - type: dropdown
+    id: ou
+    attributes:
+      label: Où
+      options:
+        - Accueil / salons
+        - Salon (avant la partie)
+        - Partie (vote, révélation, classement)
+        - Podium / fin de partie
+        - Profil (photo, CSV)
+        - Lancement du serveur / réseau
+  - type: textarea
+    id: console
+    attributes:
+      label: Erreur dans la console ou le terminal
+      description: Copier le message s'il y en a un.
+      render: text
