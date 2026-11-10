@@ -65,8 +65,10 @@ export function matchingCallouts(
 
   const out: Callout[] = [];
 
-  // Tout le monde a voté, et tout le monde a trouvé.
-  if (n === players.length && right.length === n) {
+  // Tout le monde a voté, et tout le monde a trouvé. Un absent qui n'a pas voté ne compte pas :
+  // la manche ne l'attendait pas.
+  const expected = players.filter((p) => !p.absent || voters.some((v) => v.playerId === p.id)).length;
+  if (n === expected && right.length === n) {
     out.push({ id: "perfect", word: "PERFECT", line: "Tout le monde a trouvé", tone: "gold" });
   }
 

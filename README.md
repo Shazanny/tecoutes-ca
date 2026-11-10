@@ -125,7 +125,8 @@ Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes e
 - **Bots** : dès que le salon existe, ils prennent les places libres, se disent prêts et votent au
   hasard, chacun à son rythme. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
   s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée, et quittent le salon
-  2 minutes après la fin de la partie ou après 5 minutes sans que rien ne bouge.
+  2 minutes après la fin de la partie ou après 5 minutes sans que rien ne bouge. Ils ne prennent
+  jamais la place d'un humain absent : on peut fermer son 2e navigateur et revenir la reprendre.
 - **Données à part** : tout est dans le dossier temporaire du système (`qui-ecoute-simulation`),
   recréé à chaque lancement. Les vraies parties, les profils et Supabase ne sont jamais touchés.
 - **Options** : `SIM_BOTS=3 make simulation` laisse des places libres pour un deuxième navigateur,
