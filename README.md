@@ -33,8 +33,10 @@ Le terminal affiche les adresses à donner aux autres :
 3. Tout le monde clique sur **Je suis prêt**, ce qui active aussi le son du navigateur.
    L'hôte clique ensuite sur **Lancer la partie**.
 
-Tant que la partie n'a pas commencé, l'hôte peut changer les personnes présentes depuis le salon :
-**Ajouter quelqu'un**, ou retirer une personne qui ne s'est pas encore connectée.
+L'hôte peut changer les personnes présentes depuis le salon : **Ajouter quelqu'un**, ou retirer une
+personne qui ne s'est pas encore connectée. Pendant la partie aussi, avec « Ajouter ou retirer des
+personnes » sous l'écran de jeu : une personne ajoutée peut rejoindre et voter, mais ses morceaux ne
+sont pas dans la partie en cours. Ce n'est pas possible pendant le tirage des morceaux.
 
 Une personne cochée au départ peut rejoindre même si la partie a commencé : le salon reste dans
 **Salons ouverts** (« En cours · manche 3 sur 18 ») tant que quelqu'un peut encore le rejoindre.
