@@ -33,7 +33,7 @@ for (const player of players) {
   const outFile = join(outDir, `${player}.json`);
   if (files.length === 0) {
     if (existsSync(outFile)) rmSync(outFile);
-    console.log(`• ${player} : aucun fichier CSV (mode manuel : il choisira ses morceaux dans le salon)\n`);
+    console.log(`• ${player} : aucun fichier CSV (import depuis son profil, ou choix des morceaux dans le salon)\n`);
     continue;
   }
 
@@ -61,6 +61,14 @@ for (const player of players) {
     console.log(`    ignorées : ${entries.map(([k, v]) => `${v} ${k}`).join(", ")}`);
   }
   console.log("");
+}
+
+// Bibliothèques générées pour quelqu'un dont le dossier a été supprimé : on les retire aussi.
+for (const f of readdirSync(outDir)) {
+  if (f.endsWith(".json") && f !== "index.json" && !players.includes(f.slice(0, -5))) {
+    rmSync(join(outDir, f));
+    console.log(`• ${f.slice(0, -5)} : plus de dossier dans ${srcDir}, bibliothèque retirée\n`);
+  }
 }
 
 writeFileSync(join(outDir, "index.json"), JSON.stringify({ generatedAt: new Date().toISOString(), players: index }, null, 2));
