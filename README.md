@@ -7,6 +7,9 @@ le morceau. Les résultats tombent quand tout le monde a voté, avec un classeme
 Chaque joueur est sur son PC. Un seul PC fait tourner le serveur et les autres s'y connectent
 par le réseau local.
 
+Pour essayer le jeu seul, avec de fausses personnes et des bots qui votent : `make simulation`
+(voir [Partie de test](#partie-de-test-simulation)).
+
 ## Installer le jeu
 
 Seul le PC qui fait tourner le serveur a besoin d'installer le jeu. Les autres joueurs n'ont besoin
@@ -88,12 +91,40 @@ plus fluide qu'avec `npm run dev`.
 Raccourcis pour la version optimisée :
 - **Windows** : double-cliquer sur `lancer.cmd`. Il installe les dépendances au premier lancement.
   Fermer la fenêtre arrête le serveur.
-- **make** : `make` lance la version optimisée, `make dev` le mode développement, `make aide`
-  liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
+- **make** : `make` lance la version optimisée, `make dev` le mode développement,
+  `make simulation` une partie de test avec des bots, `make aide` liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
 
 Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
 Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
 dossier que `data/`, par exemple pour tester sans toucher aux vraies parties.
+
+## Partie de test (simulation)
+
+Pour essayer le jeu seul, chercher des bugs ou tester une nouveauté sans réunir tout le monde :
+
+```bash
+make simulation      # ou : npm run simulation
+```
+
+Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes et choisir **Toi**.
+
+- **Fausses personnes** : Toi, Alice (pop), Bastien (rock), Chloé (rap), Dylan (électro) et Emma (R&B).
+  Leurs morceaux sont tirés au hasard dans les classements Deezer à chaque lancement : rien ne vient
+  des bibliothèques des vrais joueurs, donc personne n'est spoilé. Alice et Emma ont un morceau en
+  commun, pour tester les propriétaires multiples.
+- **Bots** : dès que le salon existe, ils prennent les places libres, se disent prêts et votent au
+  hasard, chacun à son rythme. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
+  s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée, et quittent le salon
+  2 minutes après la fin de la partie ou après 5 minutes sans que rien ne bouge.
+- **Données à part** : tout est dans le dossier temporaire du système (`qui-ecoute-simulation`),
+  recréé à chaque lancement. Les vraies parties, les profils et Supabase ne sont jamais touchés.
+- **Options** : `SIM_BOTS=3 make simulation` laisse des places libres pour un deuxième navigateur,
+  `SIM_PORT` change le port (4848), `SIM_TITRES` le nombre de morceaux par personne (30),
+  `SIM_DIR` le dossier des données.
+
+Si une simulation tourne déjà sur le port, la deuxième s'arrête sans toucher à ses données.
+Il faut internet (Deezer). Ne pas lancer `make dev` en même temps : les deux utilisent le même
+dossier `.next/`.
 
 ## Réseau : si les autres n'arrivent pas à se connecter
 
@@ -149,11 +180,32 @@ Seul le PC qui lance le serveur est concerné.
   bonus de rapidité restant s'affiche en direct. À la révélation, chacun voit le détail de ses
   points et qui a été le plus rapide.
 - **Une partie en manches**, comme un quiz :
-  1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1.
+  1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1, GO! en pop-up plein écran style arcade (une couleur par étape).
   2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
      Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tout le monde a voté.
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail
-     et le joueur le plus rapide.
+     et le joueur le plus rapide. La répartition montre **qui a voté pour qui** : une barre par
+     personne, avec dedans la photo et le nom de ceux qui l'ont choisie, et ceux qui n'ont pas voté.
+     Ordre d'affichage : le morceau et à qui c'était, puis l'annonce (s'il y en a une), puis les
+     votes ligne par ligne de haut en bas, et enfin ton résultat.
+     Selon les votes, le mot d'une **annonce style arcade** claque seul à l'écran, puis se pose en
+     petit badge avec une phrase qui explique en dessous.
+     Une seule par manche : si plusieurs s'appliquent, **la plus rare gagne**. La fréquence vient de
+     200 000 manches simulées.
+
+     | Annonce | Quand | Fréquence |
+     | --- | --- | --- |
+     | **WTF ??** | Personne n'a trouvé, et au moins la moitié (et au moins 3 personnes) a voté pour la même mauvaise personne | 0,4 % |
+     | **MYSTERY** | Personne n'a trouvé (sans piège commun ni réponses toutes différentes) | 2,6 % |
+     | **MASTERCLASS** | Une seule bonne réponse sur au moins 3 votes, et ce n'est pas le propriétaire | 4,4 % |
+     | **CHAOS** | Chacun a voté pour quelqu'un de différent (au moins 3 votes) | 9 % |
+     | **PERFECT** | Tout le monde a voté et trouvé | 10 % |
+     | **T'ÉCOUTES ÇA ?** | Seul le propriétaire a reconnu son morceau, sur au moins 3 votes | 12 % |
+     | **LOOSER** | Un propriétaire a voté pour quelqu'un d'autre | 15 % |
+     | **FLASH** | Une bonne réponse en moins de 2 secondes | 22 % |
+     | **OBVIOUS** | Au moins 70 % de bonnes réponses, sur au moins 3 votes | 32 % |
+
+     Les règles et les poids (`RARITY`) sont dans `src/lib/callouts.ts`.
   4. **Classement** : les places changent en direct, avec les points gagnés et les séries de
      bonnes réponses.
   5. Après la dernière manche, le **podium** se dévoile : 3e, 2e, puis 1er.
@@ -259,6 +311,7 @@ des morceaux est découpée en étapes de quelques secondes.
 | --- | --- |
 | `npm run dev` | Lance le jeu sur le réseau (`next dev -H 0.0.0.0 -p 4747`) et affiche les adresses |
 | `npm run partie` | Build puis serveur de production, plus fluide |
+| `npm run simulation` | Partie de test avec de fausses personnes et des bots (port 4848) |
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |

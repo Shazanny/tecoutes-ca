@@ -28,7 +28,7 @@ export const VOTE_SECONDS_CHOICES = [15, 20, 30, 45, 0] as const;
 /** Durées des phases d'une manche (ms). */
 export const TIMING = {
   intro: 4000,
-  reveal: 9000,
+  reveal: 13000,
   scoreboard: 7000,
 } as const;
 

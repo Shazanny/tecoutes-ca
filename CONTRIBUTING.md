@@ -48,8 +48,11 @@ dans le README.
    npm run build
    ```
 
-   Et tester pour de vrai avec `npm run dev`. Pour ne pas toucher aux vraies parties ni aux
-   profils, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
+   Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
+   partie complète contre des bots, avec des données à part et des morceaux
+   tirés sur Deezer. Rien ne touche aux vraies parties, aux profils ni aux bibliothèques des joueurs
+   (voir « Partie de test » dans le README). Pour tester avec les vraies personnes sans toucher aux
+   vraies parties, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
 
 3. **Commits courts, en français**, au présent : « Ajoute le malus du propriétaire »,
    « Corrige le chrono après un changement de vote ».
@@ -70,12 +73,19 @@ dans le README.
    Les PR des nouveaux membres, elles, sont toujours relues par un relecteur.
 
 6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR
-   (`gh pr merge --squash`). Pas de « Create a merge commit » vers `dev` : il est réservé à la mise
-   en production. La branche est supprimée automatiquement.
+   (`gh pr merge --squash --delete-branch`). Pas de « Create a merge commit » vers `dev` : il est
+   réservé à la mise en production. GitHub ne supprime plus les branches tout seul : `--delete-branch`
+   (ou le bouton « Delete branch » après la fusion) s'en charge.
 
 7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, ouvrir une PR `dev` → `main`
-   (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
-   « Create a merge commit » pour garder l'historique, puis relancer le serveur depuis `main`.
+   et la fusionner en « Create a merge commit » pour garder l'historique, **sans supprimer `dev`** :
+
+   ```bash
+   gh pr create --base main --head dev --title "Version du …"
+   gh pr merge --merge
+   ```
+
+   Puis relancer le serveur depuis `main` : `git switch main && git pull && npm install`.
 
 ## Nouveaux membres : proposer une PR depuis un fork
 

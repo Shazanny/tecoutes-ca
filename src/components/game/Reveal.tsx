@@ -4,12 +4,17 @@ import NumberFlow from "@number-flow/react";
 import { Check, X, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { pickCallout } from "@/lib/callouts";
 import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
+import { ArcadeCallout, CALLOUT_HOLD_MS, CALLOUT_SHOW_AT_MS } from "./ArcadeCallout";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
-/** Révélation : la pochette, à qui c'était, la répartition des votes et ton résultat. */
+/** Écart entre deux lignes de votes qui arrivent (en secondes). */
+const ROW_STEP = 0.2;
+
+/** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat. */
 export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
   const r = round.reveal!;
   const me = state.me!;
@@ -25,8 +30,8 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
   const [shownPoints, setShownPoints] = useState(0);
 
   useEffect(() => {
-    const t1 = setTimeout(() => setShownPoints(mine?.points ?? 0), 1500);
-    const t2 = setTimeout(() => correct && fireConfetti("small"), 1400);
+    const t1 = setTimeout(() => setShownPoints(mine?.points ?? 0), (resultAt + 0.1) * 1000);
+    const t2 = setTimeout(() => correct && fireConfetti("small"), resultAt * 1000);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
@@ -39,9 +44,16 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
   const fastest = r.votes.filter((v) => r.owners.includes(v.personId)).sort((a, b) => a.ms - b.ms)[0];
   const fastestPlayer = fastest && state.players.find((p) => p.id === fastest.playerId);
 
-  const counts = state.candidates.map((id) => ({ id, count: r.votes.filter((v) => v.personId === id).length }));
-  const max = Math.max(1, ...counts.map((c) => c.count));
   const startedAt = round.phaseEndsAt ? round.phaseEndsAt - TIMING.reveal : null;
+  // Annonce style arcade (« OBVIOUS », « MASTERCLASS »…) selon les votes : calculée une fois par révélation.
+  const [callout] = useState(() => pickCallout(r, state.players, me.playerId, (id) => personOf(id)?.name ?? id));
+
+  // Déroulé (en secondes) : le morceau et son propriétaire, l'annonce qui se pose en badge, puis les
+  // votes ligne par ligne, et enfin ton résultat.
+  const votesAt = callout ? (CALLOUT_SHOW_AT_MS + CALLOUT_HOLD_MS) / 1000 + 0.1 : 1.2;
+  const hasNoVoteRow = state.players.some((p) => !r.votes.some((v) => v.playerId === p.id && v.personId !== NO_VOTE));
+  const voteRows = state.candidates.length + (hasNoVoteRow ? 1 : 0);
+  const resultAt = votesAt + voteRows * ROW_STEP + 0.3;
 
   return (
     <div className="space-y-7">
@@ -85,34 +97,15 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         </div>
       </motion.div>
 
-      {/* Répartition des votes */}
-      <div className="flex items-end justify-center gap-3 sm:gap-5" style={{ height: 150 }}>
-        {counts.map(({ id, count }, i) => {
-          const owner = r.owners.includes(id);
-          return (
-            <div key={id} className="flex w-14 flex-col items-center gap-1.5 sm:w-16">
-              <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 1.3 + i * 0.05 }} className="text-sm font-semibold tabular-nums">
-                {count}
-              </motion.span>
-              <motion.div
-                initial={{ height: 4 }}
-                animate={{ height: 4 + (count / max) * 80 }}
-                transition={{ delay: 1.1 + i * 0.05, type: "spring", stiffness: 120, damping: 16 }}
-                className={`flex w-full items-start justify-center rounded-t-md pt-1 ${owner ? "bg-accent" : "bg-surface-2"}`}
-              >
-                {owner && count > 0 && <Check size={14} strokeWidth={3} className="text-white" />}
-              </motion.div>
-              <Avatar person={personOf(id)} size={32} dim={!owner} />
-            </div>
-          );
-        })}
-      </div>
+      {callout && <ArcadeCallout callout={callout} />}
+
+      <VoteChart state={state} reveal={r} startAt={votesAt} />
 
       {mine ? (
         <motion.div
           initial={{ opacity: 0, y: 16, scale: 0.95 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
-          transition={{ delay: 1.4, type: "spring", stiffness: 220, damping: 18 }}
+          transition={{ delay: resultAt, type: "spring", stiffness: 220, damping: 18 }}
           className={`flex flex-col items-center gap-1 rounded-xl px-4 py-3 ${
             correct ? "bg-good/15 text-good" : penalized ? "border border-accent/60 bg-accent-soft text-text" : "bg-surface-2 text-muted"
           }`}
@@ -146,7 +139,7 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         <motion.p
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1.8 }}
+          transition={{ delay: resultAt + 0.4 }}
           className="text-center text-sm text-muted"
         >
           Aïe : <span className="font-semibold text-text">{missedNames.join(", ").replace(/, ([^,]*)$/, " et $1")}</span>{" "}
@@ -159,7 +152,7 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         <motion.div
           initial={{ opacity: 0, scale: 0.9 }}
           animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 1.6, type: "spring", stiffness: 260, damping: 18 }}
+          transition={{ delay: resultAt + 0.2, type: "spring", stiffness: 260, damping: 18 }}
           className="mx-auto flex w-fit items-center gap-2 rounded-full border border-line bg-surface-2 py-1 pl-1 pr-4 text-sm"
         >
           <Avatar person={personOf(fastestPlayer.personId)} size={28} />
@@ -186,5 +179,115 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         onHost={onNext}
       />
     </div>
+  );
+}
+
+/**
+ * Répartition des votes en barres horizontales : une ligne par personne, et dans sa barre
+ * les photos de ceux qui ont voté pour elle, avec leur nom en dessous.
+ */
+function VoteChart({ state, reveal, startAt }: { state: RoomState; reveal: NonNullable<RoundView["reveal"]>; startAt: number }) {
+  const me = state.me!;
+  const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
+  const nameOf = (playerId: string) => {
+    if (playerId === me.playerId) return "Toi";
+    return state.players.find((p) => p.id === playerId)?.pseudo ?? "?";
+  };
+  const voterBubble = (playerId: string) => ({
+    playerId,
+    person: personOf(state.players.find((p) => p.id === playerId)?.personId ?? ""),
+    name: nameOf(playerId),
+  });
+
+  const rows = state.candidates.map((id) => ({
+    id,
+    owner: reveal.owners.includes(id),
+    voters: reveal.votes.filter((v) => v.personId === id).map((v) => voterBubble(v.playerId)),
+  }));
+  // Largeur proportionnelle au nombre de joueurs : 2 votes sur 6 = un tiers, toute la largeur = tout le monde.
+  const total = Math.max(1, state.players.length);
+  // Ceux qui n'ont pas voté (y compris un propriétaire qui n'a rien choisi).
+  const noVote = state.players
+    .filter((p) => !reveal.votes.some((v) => v.playerId === p.id && v.personId !== NO_VOTE))
+    .map((p) => voterBubble(p.id));
+
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-2.5">
+      {rows.map((row, i) => (
+        <motion.div
+          key={row.id}
+          className="flex items-center gap-3"
+          initial={{ opacity: 0, y: -14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: startAt + i * ROW_STEP, type: "spring", stiffness: 380, damping: 24 }}
+        >
+          <div className="flex w-14 shrink-0 flex-col items-center gap-0.5 sm:w-16">
+            <Avatar person={personOf(row.id)} size={36} dim={!row.owner} />
+            <span className={`w-full truncate text-center text-xs ${row.owner ? "font-semibold text-text" : "text-muted"}`}>
+              {personOf(row.id)?.name ?? row.id}
+            </span>
+          </div>
+          <div className="min-w-0 flex-1">
+            <motion.div
+              initial={{ width: "0%" }}
+              animate={{ width: `${(row.voters.length / total) * 100}%` }}
+              transition={{ delay: startAt + i * ROW_STEP + 0.1, type: "spring", stiffness: 140, damping: 20 }}
+              className={`flex min-h-14 min-w-fit flex-wrap items-center gap-1.5 rounded-lg px-1.5 py-1 ${
+                row.owner ? "bg-accent" : "bg-surface-2"
+              } ${row.voters.length === 0 ? "!min-w-1 !px-0" : ""}`}
+            >
+              {row.voters.map((v, k) => (
+                <VoterBubble key={v.playerId} voter={v} onAccent={row.owner} delay={startAt + i * ROW_STEP + 0.25 + k * 0.08} />
+              ))}
+            </motion.div>
+          </div>
+          {/* Le ✓ flotte à droite du chiffre : les chiffres restent alignés d'une ligne à l'autre. */}
+          <span className="relative mr-4 w-6 shrink-0 text-center text-lg font-bold tabular-nums">
+            {row.voters.length}
+            {row.owner && (
+              <Check size={14} strokeWidth={3} className="absolute left-full top-1/2 ml-0.5 -translate-y-1/2 text-accent-hover" />
+            )}
+          </span>
+        </motion.div>
+      ))}
+      {noVote.length > 0 && (
+        <motion.div
+          initial={{ opacity: 0, y: -14 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: startAt + rows.length * ROW_STEP, type: "spring", stiffness: 380, damping: 24 }}
+          className="flex items-center gap-3 pt-1"
+        >
+          <span className="w-14 shrink-0 text-center text-xs italic text-muted sm:w-16">Pas voté</span>
+          <div className="flex min-w-0 flex-1 flex-wrap gap-1.5 opacity-60">
+            {noVote.map((v) => (
+              <VoterBubble key={v.playerId} voter={v} onAccent={false} delay={startAt + rows.length * ROW_STEP + 0.15} />
+            ))}
+          </div>
+        </motion.div>
+      )}
+    </div>
+  );
+}
+
+/** Photo d'un votant, son nom en dessous. */
+function VoterBubble({
+  voter,
+  onAccent,
+  delay,
+}: {
+  voter: { person?: RoomState["presentPersons"][number]; name: string };
+  onAccent: boolean;
+  delay: number;
+}) {
+  return (
+    <motion.span
+      initial={{ scale: 0, opacity: 0 }}
+      animate={{ scale: 1, opacity: 1 }}
+      transition={{ delay, type: "spring", stiffness: 340, damping: 18 }}
+      className="flex w-14 flex-col items-center gap-0.5"
+    >
+      <Avatar person={voter.person} size={32} />
+      <span className={`w-full truncate text-center text-[10px] leading-tight ${onAccent ? "text-white" : "text-muted"}`}>{voter.name}</span>
+    </motion.span>
   );
 }
