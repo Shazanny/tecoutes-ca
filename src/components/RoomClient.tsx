@@ -73,6 +73,19 @@ export function RoomClient({ code }: { code: string }) {
           </motion.div>
         </AnimatePresence>
       </MotionConfig>
+      {meInfo?.isHost && (
+        <button
+          className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"
+          onClick={async () => {
+            if (!confirm("Fermer le salon pour tout le monde ?")) return;
+            await roomAction(code, "close").catch(() => {});
+            forgetToken(code);
+            router.push("/");
+          }}
+        >
+          Fermer le salon
+        </button>
+      )}
       {meInfo && !meInfo.isHost && state.status !== "finished" && (
         <button
           className="mx-auto block text-xs text-muted underline-offset-2 hover:text-text hover:underline"

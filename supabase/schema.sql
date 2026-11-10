@@ -34,8 +34,10 @@ create table if not exists players (
   person_id text not null,
   ready boolean not null default false,
   joined_at timestamptz not null default now(),
+  seen_at bigint,
   unique (room_id, person_id)
 );
+alter table players add column if not exists seen_at bigint;
 
 create table if not exists picks (
   id uuid primary key,
@@ -114,9 +116,11 @@ create table if not exists accounts (
   avatar_type text,
   avatar_version bigint,
   library_count int,
+  library_base int,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+alter table accounts add column if not exists library_base int;
 
 create table if not exists account_files (
   id uuid primary key,

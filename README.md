@@ -33,6 +33,12 @@ Le terminal affiche les adresses à donner aux autres :
 3. Tout le monde clique sur **Je suis prêt**, ce qui active aussi le son du navigateur.
    L'hôte clique ensuite sur **Lancer la partie**.
 
+Tant que la partie n'a pas commencé, l'hôte peut changer les personnes présentes depuis le salon :
+**Ajouter quelqu'un**, ou retirer une personne qui ne s'est pas encore connectée.
+
+Un salon où plus personne n'a la page ouverte depuis 2 minutes est supprimé tout seul. L'hôte
+peut aussi le supprimer tout de suite avec **Fermer le salon**.
+
 Pour une partie plus fluide (version optimisée) : `npm run partie`, qui fait un build puis lance le serveur.
 
 Raccourcis pour la version optimisée :
@@ -68,10 +74,12 @@ Seul le PC qui lance le serveur est concerné.
 
 ## Déroulé et points
 
-- **Équité** : l'hôte choisit le nombre de morceaux **par personne**. Tout le monde en a autant,
-  même avec 1 500 titres d'un côté et 150 de l'autre. Si quelqu'un n'a pas assez de morceaux
-  trouvables sur Deezer, le nombre est réduit pour tout le monde, et le salon l'indique.
-- L'ordre est mélangé : un morceau de chaque personne par tour, jamais deux fois de suite la même.
+- **Nombre de morceaux** : l'hôte choisit le nombre de morceaux **par personne**. Tout le monde en a
+  autant, même avec 1 500 titres d'un côté et 150 de l'autre. Quelqu'un qui n'a pas assez de
+  morceaux trouvables sur Deezer joue avec ceux qu'il a, sans réduire les autres, et le salon
+  l'indique. Sans aucun morceau, il joue seulement pour deviner. Il n'y a jamais de manche vide.
+- L'ordre est mélangé : les morceaux de chacun sont étalés sur toute la partie, jamais deux fois de
+  suite la même personne quand c'est possible.
 - Chacun vote, y compris le propriétaire, qui peut voter pour lui-même : il faut se souvenir de
   ce qu'on a dans sa bibliothèque. On peut changer son vote jusqu'aux résultats, mais le chrono
   repart du nouveau choix.

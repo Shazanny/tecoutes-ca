@@ -37,6 +37,8 @@ export type PlayerRow = {
   person_id: string;
   ready: boolean;
   joined_at: string;
+  /** Dernière fois que son navigateur a demandé l'état du salon (ms). Sert à repérer les salons vides. */
+  seen_at?: number | null;
 };
 
 export type PickRow = {
@@ -114,6 +116,8 @@ export type AccountRow = {
   avatar_version: number | null;
   /** Nombre de titres après fusion des imports, null sans import. */
   library_count: number | null;
+  /** Taille de la bibliothèque d'origine lors de ce calcul : si elle change, le nombre est recalculé. */
+  library_base?: number | null;
   created_at: string;
   updated_at: string;
 };
@@ -136,11 +140,14 @@ export interface Store {
   readonly kind: "local" | "supabase";
   createRoom(row: RoomRow): Promise<void>;
   getRoom(code: string): Promise<RoomRow | null>;
-  listOpenRooms(since: string): Promise<RoomRow[]>;
   updateRoom(id: string, patch: RoomPatch): Promise<void>;
   /** Mise à jour conditionnelle : ne s'applique que si le statut vaut `from`. */
   transitionRoom(id: string, from: RoomRow["status"], patch: RoomPatch): Promise<boolean>;
   deleteOldRooms(before: string): Promise<void>;
+  /** Tous les salons modifiés depuis `since`, quel que soit leur statut. */
+  listRecentRooms(since: string): Promise<RoomRow[]>;
+  /** Supprime un salon avec ses joueurs, morceaux et votes. */
+  deleteRoom(id: string, code: string): Promise<void>;
 
   listPlayers(roomId: string): Promise<PlayerRow[]>;
   getPlayerByToken(roomId: string, token: string): Promise<PlayerRow | null>;
@@ -148,6 +155,8 @@ export interface Store {
   insertPlayer(row: PlayerRow): Promise<boolean>;
   updatePlayer(id: string, patch: Partial<Pick<PlayerRow, "pseudo" | "ready">>): Promise<void>;
   deletePlayer(id: string): Promise<void>;
+  /** Note que le joueur est encore là (sans prévenir les autres navigateurs). */
+  touchPlayer(id: string, at: number): Promise<void>;
 
   listPicks(roomId: string): Promise<PickRow[]>;
   insertPick(row: PickRow): Promise<boolean>;

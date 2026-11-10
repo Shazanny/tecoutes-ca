@@ -95,7 +95,6 @@ export const fileStore: Store = {
 
   createRoom: (row) => mutate((db) => void db.rooms.push(row)),
   getRoom: async (code) => (await read()).rooms.find((r) => r.code === code) ?? null,
-  listOpenRooms: async (since) => (await read()).rooms.filter((r) => r.status === "lobby" && r.updated_at >= since),
   updateRoom: (id, patch) =>
     mutate((db) => {
       const room = db.rooms.find((r) => r.id === id);
@@ -119,6 +118,16 @@ export const fileStore: Store = {
       db.votes = db.votes.filter((r) => !old.has(r.room_id));
     }),
 
+  listRecentRooms: async (since) => (await read()).rooms.filter((r) => r.updated_at >= since),
+  deleteRoom: (id) =>
+    mutate((db) => {
+      db.rooms = db.rooms.filter((r) => r.id !== id);
+      db.players = db.players.filter((r) => r.room_id !== id);
+      db.picks = db.picks.filter((r) => r.room_id !== id);
+      db.tracks = db.tracks.filter((r) => r.room_id !== id);
+      db.votes = db.votes.filter((r) => r.room_id !== id);
+    }),
+
   listPlayers: async (roomId) => (await read()).players.filter((p) => p.room_id === roomId),
   getPlayerByToken: async (roomId, token) =>
     (await read()).players.find((p) => p.room_id === roomId && p.token === token) ?? null,
@@ -137,6 +146,11 @@ export const fileStore: Store = {
     mutate((db) => {
       db.players = db.players.filter((p) => p.id !== id);
       db.votes = db.votes.filter((v) => v.player_id !== id);
+    }),
+  touchPlayer: (id, at) =>
+    mutate((db) => {
+      const p = db.players.find((x) => x.id === id);
+      if (p) p.seen_at = at;
     }),
 
   listPicks: async (roomId) => (await read()).picks.filter((p) => p.room_id === roomId),

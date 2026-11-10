@@ -46,9 +46,25 @@ export function avatarUrl(account: AccountRow | undefined, fallback: string | nu
   return fallback ?? DEFAULT_AVATAR;
 }
 
+/** Nombre de titres d'un profil après fusion (exports d'origine + imports), null sans import. */
+export async function computeLibraryCount(accountId: string): Promise<{ library_count: number | null; library_base: number }> {
+  const files = await getStore().listLibraryFiles(accountId);
+  const base = builtinLibrary(accountId);
+  const library_count = files.length ? mergeTracks([base, ...files.map((f) => f.tracks)]).tracks.length : null;
+  return { library_count, library_base: base.length };
+}
+
 export async function getPersons(): Promise<PublicPerson[]> {
   const builtins = builtinPersons();
   const accounts = await getStore().listAccounts();
+  // Export d'origine modifié depuis le dernier import (ajouté ou supprimé) : on recompte une fois.
+  for (const a of accounts) {
+    if (a.library_count !== null && a.library_base !== builtinLibrary(a.id).length) {
+      const fresh = await computeLibraryCount(a.id);
+      await getStore().updateAccount(a.id, fresh);
+      Object.assign(a, fresh);
+    }
+  }
   const byId = new Map(accounts.map((a) => [a.id, a]));
   const list: PublicPerson[] = builtins.map((p) => {
     const account = byId.get(p.id);

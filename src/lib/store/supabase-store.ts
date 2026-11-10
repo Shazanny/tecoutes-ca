@@ -49,9 +49,6 @@ export const supabaseStore: Store = {
   async getRoom(code) {
     return check(await db().from("rooms").select("*").eq("code", code).maybeSingle());
   },
-  async listOpenRooms(since) {
-    return many(await db().from("rooms").select("*").eq("status", "lobby").gte("updated_at", since));
-  },
   async updateRoom(id, patch: RoomPatch) {
     check(await db().from("rooms").update({ ...patch, updated_at: nowIso() }).eq("id", id));
     await signal(id);
@@ -66,6 +63,16 @@ export const supabaseStore: Store = {
   async deleteOldRooms(before) {
     // Les joueurs, morceaux et votes partent avec (ON DELETE CASCADE).
     check(await db().from("rooms").delete().lt("updated_at", before));
+  },
+
+  async listRecentRooms(since) {
+    return many(await db().from("rooms").select("*").gte("updated_at", since));
+  },
+  async deleteRoom(id, code) {
+    // Les joueurs, morceaux et votes partent avec (ON DELETE CASCADE).
+    check(await db().from("rooms").delete().eq("id", id));
+    // Les navigateurs encore ouverts redemandent l'état et voient que le salon n'existe plus.
+    await signalByCode(code);
   },
 
   async listPlayers(roomId) {
@@ -88,6 +95,9 @@ export const supabaseStore: Store = {
   async deletePlayer(id) {
     const rows = many(await db().from("players").delete().eq("id", id).select("room_id"));
     if (rows[0]) await signal(rows[0].room_id);
+  },
+  async touchPlayer(id, at) {
+    check(await db().from("players").update({ seen_at: at }).eq("id", id));
   },
 
   async listPicks(roomId) {

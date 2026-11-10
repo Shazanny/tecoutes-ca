@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { avatarUrl, builtinLibrary, builtinPersons } from "./persons";
+import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
 import type { AccountView, ImportResult } from "./types";
@@ -208,9 +208,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
 
 /** Nombre de titres après fusion, gardé sur le profil pour ne pas tout relire à chaque affichage. */
 async function refreshCount(accountId: string) {
-  const files = await store().listLibraryFiles(accountId);
-  const count = files.length ? mergeTracks([builtinLibrary(accountId), ...files.map((f) => f.tracks)]).tracks.length : null;
-  await store().updateAccount(accountId, { library_count: count });
+  await store().updateAccount(accountId, await computeLibraryCount(accountId));
 }
 
 // ---------------------------------------------------------------------------

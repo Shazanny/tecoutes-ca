@@ -20,6 +20,22 @@ export class GameError extends Error {
 
 const store = () => getStore();
 const nowIso = () => new Date().toISOString();
+/** Un joueur est noté « présent » au plus une fois toutes les 30 s (évite d'écrire à chaque rafraîchissement). */
+const SEEN_EVERY_MS = 30_000;
+/** Salon vide : personne n'y est revenu depuis 2 minutes (onglets fermés). Il est alors supprimé. */
+const EMPTY_AFTER_MS = 2 * 60_000;
+
+const lastSeen = (p: PlayerRow) => p.seen_at ?? Date.parse(p.joined_at);
+
+/**
+ * Plus personne sur le salon. La dernière activité du salon (création, votes, phases) compte aussi :
+ * un salon tout juste créé, ou une partie lancée avant la mise à jour, n'est pas pris pour vide.
+ */
+function isEmptyRoom(room: RoomRow, players: PlayerRow[], now = Date.now()): boolean {
+  const last = Math.max(Date.parse(room.updated_at), ...players.map(lastSeen));
+  return now - last > EMPTY_AFTER_MS;
+}
+
 /** Annonce de la manche avant l'extrait (c'est aussi le temps que chaque PC charge le son). */
 const START_DELAY_MS = TIMING.intro;
 
@@ -123,6 +139,7 @@ export async function createRoom(body: {
     person_id: personId,
     ready: false,
     joined_at: nowIso(),
+    seen_at: Date.now(),
   };
   await s.createRoom({
     id: roomId,
@@ -142,12 +159,22 @@ export async function createRoom(body: {
   return { code, token: player.token };
 }
 
+/**
+ * Salons ouverts (en attente de joueurs). Au passage, les salons vides sont supprimés :
+ * l'accueil interroge cette liste toutes les quelques secondes, pas besoin de minuterie.
+ */
 export async function listOpenRooms(): Promise<OpenRoom[]> {
   const s = store();
-  const rooms = await s.listOpenRooms(new Date(Date.now() - 6 * 3600_000).toISOString());
+  const now = Date.now();
+  const rooms = await s.listRecentRooms(new Date(now - 24 * 3600_000).toISOString());
   const out: OpenRoom[] = [];
   for (const room of rooms.sort((a, b) => b.created_at.localeCompare(a.created_at))) {
     const players = await s.listPlayers(room.id);
+    if (isEmptyRoom(room, players, now)) {
+      await s.deleteRoom(room.id, room.code);
+      continue;
+    }
+    if (room.status !== "lobby") continue;
     out.push({
       code: room.code,
       hostPseudo: players.find((p) => p.id === room.host_player_id)?.pseudo ?? "?",
@@ -172,6 +199,7 @@ export async function joinRoom(code: string, body: { pseudo?: unknown; personId?
     person_id: personId,
     ready: false,
     joined_at: nowIso(),
+    seen_at: Date.now(),
   };
   const ok = await store().insertPlayer(player);
   const name = persons.find((p) => p.id === personId)?.name ?? personId;
@@ -188,6 +216,14 @@ export async function kickPlayer(code: string, token: string | null, playerId: s
   await store().deletePlayer(playerId);
   await store().updateRoom(room.id, {});
   if (room.status === "playing") await maybeAutoReveal(room);
+}
+
+/** L'hôte ferme le salon pour tout le monde. */
+export async function closeRoom(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  await store().deleteRoom(room.id, room.code);
 }
 
 export async function updateLobby(
@@ -502,31 +538,42 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   if (empty.length) {
     notes.push(`${empty.map(nameOf).join(", ")} : aucun morceau trouvable sur Deezer, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
   }
-  const counts = [...byPerson.values()].map((l) => l.length);
-  if (counts.length === 0) {
+  if (byPerson.size === 0) {
     await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: ["Aucun morceau trouvé sur Deezer."] });
     return { done: true };
   }
-  const k = Math.min(target, ...counts);
-  if (k < target) {
-    const short = [...byPerson.entries()].filter(([, l]) => l.length === k).map(([p]) => nameOf(p));
-    notes.push(`Seulement ${k} morceau${k > 1 ? "x" : ""} trouvé${k > 1 ? "s" : ""} pour ${short.join(", ")} : ${k} par personne pour rester équitable.`);
-  }
+  // Chacun a jusqu'à `target` morceaux. Quelqu'un qui en a moins joue avec ceux qu'il a,
+  // sans réduire les autres ; sans aucun morceau, il joue seulement pour deviner.
   const keep = new Map<string, TrackRow[]>();
   const drop: string[] = [];
+  const short: string[] = [];
   for (const [p, list] of byPerson) {
-    keep.set(p, shuffle(list.slice(0, k)));
-    drop.push(...list.slice(k).map((t) => t.id));
+    const n = Math.min(target, list.length);
+    if (n < target) short.push(`${nameOf(p)} (${n})`);
+    keep.set(p, shuffle(list.slice(0, n)));
+    drop.push(...list.slice(n).map((t) => t.id));
+  }
+  if (short.length) {
+    notes.push(`Moins de ${target} morceaux pour ${short.join(", ")} : on prend ceux qui existent, les autres en ont ${target}.`);
   }
   await s.deleteTracks(drop);
 
-  // Ordre de passage : à chaque tour, un morceau de chaque personne, dans un ordre aléatoire,
-  // sans que la même personne passe deux fois de suite.
+  // Ordre de passage : les morceaux de chacun sont étalés sur toute la partie (quelqu'un qui en a
+  // moins n'est pas regroupé au début ou à la fin), jamais deux fois de suite la même personne
+  // quand c'est possible. Avec le même nombre pour tous, ça revient à un tour de chaque personne.
+  const remaining = new Map([...keep].map(([p, list]) => [p, [...list]]));
+  const taken = new Map<string, number>();
+  const due = (p: string) => ((taken.get(p) ?? 0) + 0.5) / keep.get(p)!.length;
+  const total = [...keep.values()].reduce((n, l) => n + l.length, 0);
   const order: TrackRow[] = [];
-  for (let round = 0; round < k; round++) {
-    const ids = shuffle([...keep.keys()]);
-    if (order.length && ids.length > 1 && ids[0] === order[order.length - 1].drawn_for) ids.push(ids.shift()!);
-    for (const id of ids) order.push(keep.get(id)![round]);
+  while (order.length < total) {
+    const last = order.at(-1)?.drawn_for;
+    const left = [...remaining.keys()].filter((p) => remaining.get(p)!.length > 0);
+    const pool = left.length > 1 ? left.filter((p) => p !== last) : left;
+    // Tri stable après mélange : à égalité, l'ordre reste aléatoire.
+    const next = shuffle(pool).sort((a, b) => due(a) - due(b))[0];
+    order.push(remaining.get(next)!.shift()!);
+    taken.set(next, (taken.get(next) ?? 0) + 1);
   }
   for (let i = 0; i < order.length; i++) {
     await s.updateTrack(order[i].id, { position: i, ...(i === 0 ? openRound(room) : {}) });
@@ -719,6 +766,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   const settings = settingsOf(room);
   const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
+  if (me && Date.now() - lastSeen(me) > SEEN_EVERY_MS) await s.touchPlayer(me.id, Date.now());
   const persons = await getPersons();
   const presentPersons = room.present_persons
     .map((id) => persons.find((p) => p.id === id))
