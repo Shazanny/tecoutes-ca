@@ -97,6 +97,8 @@ export type PublicPlayer = {
   personId: string;
   isHost: boolean;
   ready: boolean;
+  /** Son navigateur ne donne plus signe de vie depuis quelques secondes (onglet fermé, veille…). */
+  absent: boolean;
 };
 
 export type PickView = { id: string; title: string; artist: string; cover: string | null };
@@ -162,8 +164,10 @@ export type RoomState = {
   settings: Settings;
   presentPersons: PublicPerson[];
   players: PublicPlayer[];
-  /** Personnes déjà prises par un joueur. */
+  /** Personnes déjà prises par un joueur présent. */
   takenPersons: string[];
+  /** Personnes dont le joueur est absent : on peut reprendre leur place (avec leurs points) depuis un autre appareil. */
+  resumablePersons: string[];
   me: { playerId: string; personId: string; pseudo: string; isHost: boolean } | null;
   /** Morceaux choisis à la main (seulement les miens). */
   myPicks: PickView[];
@@ -185,6 +189,6 @@ export type OpenRoom = {
   status: Exclude<RoomStatus, "finished">;
   /** Partie en cours : manche actuelle (à partir de 0) et nombre total de manches. */
   round: { index: number; total: number } | null;
-  /** Personnes présentes sans joueur : elles peuvent encore rejoindre, même partie lancée. */
+  /** Personnes présentes sans joueur (ou dont le joueur est absent) : elles peuvent encore rejoindre, même partie lancée. */
   freePersons: string[];
 };

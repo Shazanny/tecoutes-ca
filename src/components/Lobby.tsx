@@ -82,11 +82,14 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
                   animate={{ opacity: 1, y: 0, transition: { delay: i * 0.04 } }}
                   className={`flex items-center gap-3 rounded-lg border p-3 ${player ? "border-line bg-surface-2" : "border-dashed border-line"}`}>
                   <motion.span key={player ? "on" : "off"} initial={player ? { scale: 0.6 } : false} animate={{ scale: 1 }} transition={{ type: "spring", stiffness: 400, damping: 15 }}>
-                    <Avatar person={person} size={44} dim={!player} />
+                    <Avatar person={person} size={44} dim={!player || player.absent} />
                   </motion.span>
                   <div className="min-w-0 flex-1">
                     {player ? (
-                      <PlayerName player={player} person={person} />
+                      <span className="flex flex-col leading-tight">
+                        <PlayerName player={player} person={person} />
+                        {player.absent && <span className="text-xs text-muted">absent : sa place peut être reprise</span>}
+                      </span>
                     ) : (
                       <span className="flex flex-col leading-tight">
                         <span className="font-semibold text-muted">{person.name}</span>

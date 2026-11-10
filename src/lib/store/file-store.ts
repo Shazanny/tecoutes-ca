@@ -153,6 +153,13 @@ export const fileStore: Store = {
       const p = db.players.find((x) => x.id === id);
       if (p) p.seen_at = at;
     }),
+  resumePlayer: (roomId, personId, staleBefore, patch) =>
+    mutate((db) => {
+      const p = db.players.find((x) => x.room_id === roomId && x.person_id === personId);
+      if (!p || (p.seen_at ?? Date.parse(p.joined_at)) >= staleBefore) return false;
+      Object.assign(p, patch);
+      return true;
+    }),
 
   listPicks: async (roomId) => (await read()).picks.filter((p) => p.room_id === roomId),
   insertPick: (row) =>

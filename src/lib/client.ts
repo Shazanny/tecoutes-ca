@@ -171,6 +171,12 @@ export function useRoomState(code: string) {
   useEffect(() => {
     const first = setTimeout(() => void refresh(), 0);
     const timer = setInterval(() => void refresh(), realtime ? 4000 : 1000);
+    // Retour sur l'onglet : le navigateur ralentit les onglets cachés, on redonne signe de vie
+    // tout de suite (sinon le joueur peut rester compté absent quelques secondes de trop).
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
     let channel: RealtimeChannel | null = null;
     const client = realtime ? realtimeClient() : null;
     if (client) {
@@ -182,6 +188,7 @@ export function useRoomState(code: string) {
     return () => {
       clearTimeout(first);
       clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
       if (channel && client) void client.removeChannel(channel);
     };
   }, [code, refresh, realtime]);
