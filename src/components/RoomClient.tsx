@@ -3,7 +3,7 @@
 import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useLayoutEffect, useState } from "react";
 import { api, forgetToken, getAccountSession, roomAction, saveToken, useRoomState } from "@/lib/client";
 import type { RoomState } from "@/lib/types";
 import { IdentityForm, identityPayload } from "./IdentityForm";
@@ -22,6 +22,8 @@ export function RoomClient({ code }: { code: string }) {
   const router = useRouter();
   // Panneau de l'hôte pour ajouter / retirer des personnes pendant la partie.
   const [presenceOpen, setPresenceOpen] = useState(false);
+  // Page gardée en mémoire par Next quand on la quitte : le panneau ne doit pas être encore ouvert au retour.
+  useLayoutEffect(() => () => setPresenceOpen(false), []);
 
   if (error?.status === 404) {
     return (

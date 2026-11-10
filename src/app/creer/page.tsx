@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState } from "react";
 import { IdentityForm, identityPayload } from "@/components/IdentityForm";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Avatar, ErrorText, Logo } from "@/components/ui";
@@ -17,6 +17,16 @@ export default function CreateRoom() {
   const [identity, setIdentity] = useState({ personId: "", pseudo: "", useName: true });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+
+  // Next garde cette page en mémoire quand on part dans le salon (cacheComponents → <Activity>) :
+  // sans ça, en revenant créer un autre salon, le bouton resterait bloqué sur « Création… ».
+  // Les personnes cochées et les réglages, eux, restent : pratique pour recréer un salon.
+  useLayoutEffect(() => {
+    return () => {
+      setBusy(false);
+      setError("");
+    };
+  }, []);
 
   useEffect(() => {
     api<PublicPerson[]>("/api/persons")
