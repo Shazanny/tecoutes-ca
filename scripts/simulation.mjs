@@ -216,6 +216,8 @@ class Bot {
 }
 
 const bots = new Map(); // "CODE:personId" → Bot
+/** Places déjà tenues par un bot : un bot peut les reprendre. Pas celle d'un humain absent, qui doit pouvoir revenir. */
+const botPlaces = new Set();
 
 /** Toutes les 2 s : les bots prennent les places libres des salons ouverts. */
 async function fillRooms() {
@@ -223,14 +225,21 @@ async function fillRooms() {
     try {
       const { ok, data: rooms } = await api("/rooms");
       for (const room of ok ? rooms : []) {
+        let resumable = null;
         for (const personId of room.freePersons) {
           const person = PERSONS.find((p) => p.id === personId && p.bot !== false);
           const key = `${room.code}:${personId}`;
           if (!person || bots.has(key)) continue;
           const active = [...bots.values()].filter((b) => !b.gone && b.code === room.code).length;
           if (active >= MAX_BOTS) continue;
+          // Place d'un humain parti (onglet fermé, 2e navigateur) : on la lui laisse.
+          if (!botPlaces.has(key)) {
+            resumable ??= (await api(`/rooms/${room.code}/state`)).data.resumablePersons ?? [];
+            if (resumable.includes(personId)) continue;
+          }
           const res = await api(`/rooms/${room.code}/join`, { body: { personId, pseudo: `${person.name} (bot)` } });
           if (!res.ok) continue;
+          botPlaces.add(key);
           const bot = new Bot(person, room.code, res.data.token);
           bots.set(key, bot);
           log(person.name, `rejoint le salon ${room.code}`);

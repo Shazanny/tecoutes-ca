@@ -56,6 +56,8 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
   };
 
   const voted = round.votedPlayerIds;
+  // Un absent qui n'a pas voté n'est pas attendu : il ne compte pas dans « X/Y ont voté ».
+  const expected = state.players.filter((p) => !p.absent || voted?.includes(p.id));
   const cols = state.candidates.length <= 4 ? "sm:grid-cols-2" : "sm:grid-cols-3";
 
   return (
@@ -162,15 +164,15 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
         {voted ? (
           <div className="flex items-center gap-3">
             <span>
-              {voted.length}/{state.players.length} ont voté
+              {voted.length}/{expected.length} ont voté
             </span>
             <div className="flex -space-x-2">
               {state.players.map((p) => (
                 <motion.span
                   key={p.id}
-                  animate={voted.includes(p.id) ? { scale: [1, 1.25, 1], opacity: 1 } : { opacity: 0.35 }}
+                  animate={voted.includes(p.id) ? { scale: [1, 1.25, 1], opacity: 1 } : { opacity: p.absent ? 0.15 : 0.35 }}
                   transition={{ duration: 0.35 }}
-                  title={p.pseudo}
+                  title={p.absent && !voted.includes(p.id) ? `${p.pseudo} (absent, pas attendu)` : p.pseudo}
                 >
                   <Avatar person={personOf(p.personId)} size={28} dim={!voted.includes(p.id)} />
                 </motion.span>
@@ -178,7 +180,7 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
             </div>
           </div>
         ) : (
-          <span>Les résultats tombent quand tout le monde a voté.</span>
+          <span>Les résultats tombent quand tous les joueurs connectés ont voté.</span>
         )}
         {myVote && !timeUp && !locked && <span>Tu peux changer d&apos;avis jusqu&apos;à 5 s de la fin (le chrono repart de ton nouveau choix).</span>}
         {locked && <span className="font-semibold text-text">Vote verrouillé</span>}
