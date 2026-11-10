@@ -195,8 +195,8 @@ Seul le PC qui lance le serveur est concerné.
 
      | Annonce | Quand | Fréquence |
      | --- | --- | --- |
-     | **MYSTERY** | Personne n'a trouvé (sans piège commun ni réponses toutes différentes) | 1 % |
-     | **WTF ??** | Personne n'a trouvé, et au moins la moitié a voté pour la même mauvaise personne | 2 % |
+     | **WTF ??** | Personne n'a trouvé, et au moins la moitié (et au moins 3 personnes) a voté pour la même mauvaise personne | 0,4 % |
+     | **MYSTERY** | Personne n'a trouvé (sans piège commun ni réponses toutes différentes) | 2,5 % |
      | **CHAOS** | Chacun a voté pour quelqu'un de différent (au moins 3 votes) | 9 % |
      | **PERFECT** | Tout le monde a voté et trouvé | 10 % |
      | **LOOSER** | Un propriétaire a voté pour quelqu'un d'autre | 15 % |

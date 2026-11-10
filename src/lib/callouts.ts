@@ -30,8 +30,8 @@ function listNames(names: string[]): string {
  * propriétaire se reconnaît 85 % du temps). Quand plusieurs annonces s'appliquent, la plus rare gagne.
  */
 export const RARITY: Record<CalloutId, number> = {
-  mystery: 1.1,
-  wtf: 2,
+  wtf: 0.4,
+  mystery: 2.5,
   chaos: 8.7,
   perfect: 10,
   looser: 14.9,
@@ -69,8 +69,8 @@ export function matchingCallouts(
     out.push({ id: "perfect", word: "PERFECT", line: "Tout le monde a trouvé", tone: "gold" });
   }
 
-  // Personne n'a trouvé, et la majorité est tombée dans le même piège.
-  if (right.length === 0 && topCount >= Math.max(2, Math.ceil(n / 2))) {
+  // Personne n'a trouvé, et la majorité (au moins 3 personnes) est tombée dans le même piège.
+  if (right.length === 0 && topCount >= Math.max(3, Math.ceil(n / 2))) {
     out.push({ id: "wtf", word: "WTF ??", line: `${topCount} sur ${n} ont cru que c'était ${personName(top)}`, tone: "red" });
   }
 
