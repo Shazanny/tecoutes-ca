@@ -35,6 +35,12 @@ Le terminal affiche les adresses à donner aux autres :
 
 Pour une partie plus fluide (version optimisée) : `npm run partie`, qui fait un build puis lance le serveur.
 
+Raccourcis pour la version optimisée :
+- **Windows** : double-cliquer sur `lancer.cmd`. Il installe les dépendances au premier lancement.
+  Fermer la fenêtre arrête le serveur.
+- **make** : `make` lance la version optimisée, `make dev` le mode développement, `make aide`
+  liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
+
 Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
 Supabase est facultatif (voir plus bas).
 

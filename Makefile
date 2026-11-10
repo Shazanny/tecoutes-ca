@@ -1,0 +1,38 @@
+# Raccourcis pour lancer le jeu. `make` tout court = partie en version optimisée.
+# Sous Windows, make s'installe avec : winget install ezwinports.make
+# Sans make : double-clic sur lancer.cmd.
+
+.DEFAULT_GOAL := partie
+.PHONY: partie dev install pare-feu normalize test aide
+
+# Installe les dépendances seulement quand package.json ou package-lock.json ont changé.
+DEPS := node_modules/.package-lock.json
+
+$(DEPS): package.json package-lock.json
+	npm install
+	node -e "require('fs').utimesSync('$(DEPS)', new Date(), new Date())"
+
+partie: $(DEPS)
+	npm run partie
+
+dev: $(DEPS)
+	npm run dev
+
+install:
+	npm install
+
+pare-feu:
+	npm run pare-feu
+
+normalize: $(DEPS)
+	npm run normalize
+
+test: $(DEPS)
+	npm run test:import
+
+aide:
+	@echo make            build puis lance le jeu, version optimisee
+	@echo make dev        lance en mode developpement, rechargement a chaud
+	@echo make pare-feu   ouvre le pare-feu Windows, PowerShell administrateur
+	@echo make normalize  regenere les bibliotheques depuis les CSV
+	@echo make test       teste la lecture des CSV
