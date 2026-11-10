@@ -1,4 +1,4 @@
-<!-- Les PR visent `dev`. Seules les mises en production vont de `dev` vers `main`. -->
+<!-- ⚠️ La cible (« base ») doit être `dev`, pas `main`. Seuls les relecteurs fusionnent `dev` vers `main`. -->
 
 ## Quoi
 

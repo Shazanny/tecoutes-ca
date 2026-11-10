@@ -226,8 +226,9 @@ des morceaux est découpée en étapes de quelques secondes.
 
 ## Contribuer
 
-Tout passe par une pull request vers `dev` (branche par défaut), vérifiée par la CI (lint, types,
-lecture des CSV, build). `main` est la version stable : elle reçoit `dev` quand c'est prêt.
+Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des CSV, build). Les PR des
+contributeurs vont **obligatoirement vers `dev`**. `main` (branche par défaut) est la version stable :
+seuls les relecteurs (Lenny, Hamza, Shaleena) y fusionnent `dev` quand c'est prêt.
 Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Confidentialité

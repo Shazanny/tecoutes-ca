@@ -2,12 +2,16 @@
 
 Tout passe par une pull request : personne ne pousse directement sur `dev` ni sur `main`.
 
+> **Important : les PR des contributeurs vont obligatoirement vers `dev`.** `main` est la branche
+> par défaut du dépôt, mais elle ne reçoit que les fusions `dev` → `main` faites par les relecteurs.
+> Au moment d'ouvrir une PR, changer la cible « base » de `main` à `dev`
+> (`gh pr create --base dev`). Une PR ouverte vers `main` par erreur sera redirigée vers `dev`.
+
 ## Les branches
 
-- **`dev`** (branche par défaut) : le développement. Toutes les PR de fonctionnalités et de
-  corrections arrivent ici.
-- **`main`** : la version stable, celle qu'on lance pour jouer. Elle ne reçoit que des PR
-  `dev` → `main`, quand dev est testée et prête.
+- **`dev`** : le développement. Toutes les PR de fonctionnalités et de corrections arrivent ici.
+- **`main`** (branche par défaut) : la version stable, celle qu'on lance pour jouer. Seuls les
+  relecteurs la mettent à jour, par une PR `dev` → `main`, quand dev est testée et prête.
 
 ## Qui fait quoi
 
@@ -21,6 +25,7 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 1. **Partir de `dev` à jour**
 
    ```bash
+   git fetch origin
    git switch dev
    git pull
    git switch -c feat/podium-anime
@@ -48,10 +53,10 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 
    ```bash
    git push -u origin feat/podium-anime
-   gh pr create
+   gh pr create --base dev
    ```
 
-   La PR vise `dev` (branche par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
+   La PR doit viser `dev`, pas `main` (proposée par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
    comment tester, et une liste à cocher.
 
 5. **Relecture** : l'autre personne est ajoutée automatiquement comme relecteur (`.github/CODEOWNERS`).
@@ -60,7 +65,7 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR.
    La branche est supprimée automatiquement.
 
-7. **Mise en production** : quand `dev` est prête, ouvrir une PR `dev` → `main`
+7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, ouvrir une PR `dev` → `main`
    (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
    « Create a merge commit » pour garder l'historique, puis relancer le serveur depuis `main`.
 
