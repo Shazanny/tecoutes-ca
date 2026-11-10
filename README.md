@@ -95,6 +95,31 @@ Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichie
 Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
 dossier que `data/`, par exemple pour tester sans toucher aux vraies parties.
 
+## Partie de test (simulation)
+
+Pour essayer le jeu seul, chercher des bugs ou tester une nouveauté sans réunir tout le monde :
+
+```bash
+make simulation      # ou : npm run simulation
+```
+
+Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes et choisir **Toi**.
+
+- **Fausses personnes** : Toi, Alice (pop), Bastien (rock), Chloé (rap), Dylan (électro) et Emma (R&B).
+  Leurs morceaux sont tirés au hasard dans les classements Deezer à chaque lancement : rien ne vient
+  des bibliothèques des vrais joueurs, donc personne n'est spoilé. Alice et Emma ont un morceau en
+  commun, pour tester les propriétaires multiples.
+- **Bots** : dès que le salon existe, ils prennent les places libres, se disent prêts et votent au
+  hasard, chacun à son rythme. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
+  s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée.
+- **Données à part** : tout est dans `.simulation/`, recréé à chaque lancement. Les vraies parties,
+  les profils et Supabase ne sont jamais touchés.
+- **Options** : `SIM_BOTS=3 make simulation` laisse des places libres pour un deuxième navigateur,
+  `SIM_PORT` change le port (4848), `SIM_TITRES` le nombre de morceaux par personne (30).
+
+Il faut internet (Deezer). Ne pas lancer `make dev` en même temps : les deux utilisent le même
+dossier `.next/`.
+
 ## Réseau : si les autres n'arrivent pas à se connecter
 
 Seul le PC qui lance le serveur est concerné.
@@ -259,6 +284,7 @@ des morceaux est découpée en étapes de quelques secondes.
 | --- | --- |
 | `npm run dev` | Lance le jeu sur le réseau (`next dev -H 0.0.0.0 -p 4747`) et affiche les adresses |
 | `npm run partie` | Build puis serveur de production, plus fluide |
+| `npm run simulation` | Partie de test avec de fausses personnes et des bots (port 4848) |
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |

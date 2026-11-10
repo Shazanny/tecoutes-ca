@@ -3,7 +3,7 @@
 # Sans make : double-clic sur lancer.cmd.
 
 .DEFAULT_GOAL := partie
-.PHONY: partie dev install pare-feu normalize test aide
+.PHONY: partie dev simulation install pare-feu normalize test aide
 
 # Installe les dépendances seulement quand package.json ou package-lock.json ont changé.
 DEPS := node_modules/.package-lock.json
@@ -17,6 +17,10 @@ partie: $(DEPS)
 
 dev: $(DEPS)
 	npm run dev
+
+# Partie de test avec de fausses personnes et des bots (données à part dans .simulation/).
+simulation: $(DEPS)
+	npm run simulation
 
 install:
 	npm install
@@ -33,6 +37,7 @@ test: $(DEPS)
 aide:
 	@echo make            build puis lance le jeu, version optimisee
 	@echo make dev        lance en mode developpement, rechargement a chaud
+	@echo make simulation partie de test avec de fausses personnes et des bots
 	@echo make pare-feu   ouvre le pare-feu Windows, PowerShell administrateur
 	@echo make normalize  regenere les bibliotheques depuis les CSV
 	@echo make test       teste la lecture des CSV
