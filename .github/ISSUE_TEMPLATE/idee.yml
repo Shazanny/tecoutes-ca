@@ -1,0 +1,16 @@
+name: Idée
+description: Une règle, un écran ou une option à ajouter
+labels: [idée]
+body:
+  - type: textarea
+    id: idee
+    attributes:
+      label: L'idée
+      description: Ce qu'on pourrait ajouter ou changer.
+    validations:
+      required: true
+  - type: textarea
+    id: pourquoi
+    attributes:
+      label: Pourquoi
+      description: Ce que ça apporterait aux parties.

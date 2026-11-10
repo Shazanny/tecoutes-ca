@@ -7,14 +7,51 @@ le morceau. Les résultats tombent quand tout le monde a voté, avec un classeme
 Chaque joueur est sur son PC. Un seul PC fait tourner le serveur et les autres s'y connectent
 par le réseau local.
 
-## Lancer une partie
+## Installer le jeu
 
-Il faut [Node.js](https://nodejs.org) 20.12 ou plus récent.
+Seul le PC qui fait tourner le serveur a besoin d'installer le jeu. Les autres joueurs n'ont besoin
+que d'un navigateur, connecté au même réseau.
+
+### Ce qu'il faut
+
+- **Node.js 22.12 ou plus récent** (24 conseillé). Pour vérifier : `node -v`.
+  - Windows : `winget install OpenJS.NodeJS.LTS`, ou l'installeur sur [nodejs.org](https://nodejs.org).
+  - Mac : `brew install node`, ou l'installeur sur [nodejs.org](https://nodejs.org).
+
+  Avec une version plus ancienne, `npm install` s'arrête et affiche la version demandée.
+- **Git**. Windows : `winget install Git.Git`. Mac : déjà installé, sinon `xcode-select --install`.
+- **L'accès au dépôt** : il est privé, il faut être membre de l'organisation Shazanny sur GitHub.
+  Au premier `git clone`, Git demande de se connecter à GitHub. Avec la
+  [CLI GitHub](https://cli.github.com) (`winget install GitHub.cli` ou `brew install gh`),
+  `gh auth login` s'en occupe une fois pour toutes.
+
+### Première installation
 
 ```bash
+git clone https://github.com/Shazanny/tecoutes-ca.git
+cd tecoutes-ca
 npm install
 cp .env.example .env.local   # facultatif : port, Supabase…
-npm run dev
+```
+
+Sous Windows, il faut aussi ouvrir le pare-feu une fois (voir « Réseau » plus bas), sinon les autres
+PC ne peuvent pas se connecter.
+
+### Mettre à jour
+
+```bash
+git pull
+npm install
+```
+
+`make` réinstalle tout seul les dépendances quand elles ont changé. `lancer.cmd` ne le fait qu'au
+premier lancement : après un `git pull`, lancer `npm install` à la main.
+
+## Lancer une partie
+
+```bash
+npm run partie   # version optimisée, pour jouer
+npm run dev      # mode développement, rechargement à chaud
 ```
 
 Le terminal affiche les adresses à donner aux autres :
@@ -33,8 +70,10 @@ Le terminal affiche les adresses à donner aux autres :
 3. Tout le monde clique sur **Je suis prêt**, ce qui active aussi le son du navigateur.
    L'hôte clique ensuite sur **Lancer la partie**.
 
-Tant que la partie n'a pas commencé, l'hôte peut changer les personnes présentes depuis le salon :
-**Ajouter quelqu'un**, ou retirer une personne qui ne s'est pas encore connectée.
+L'hôte peut changer les personnes présentes depuis le salon : **Ajouter quelqu'un**, ou retirer une
+personne qui ne s'est pas encore connectée. Pendant la partie aussi, avec « Ajouter ou retirer des
+personnes » sous l'écran de jeu : une personne ajoutée peut rejoindre et voter, mais ses morceaux ne
+sont pas dans la partie en cours. Ce n'est pas possible pendant le tirage des morceaux.
 
 Une personne cochée au départ peut rejoindre même si la partie a commencé : le salon reste dans
 **Salons ouverts** (« En cours · manche 3 sur 18 ») tant que quelqu'un peut encore le rejoindre.
@@ -43,7 +82,8 @@ Elle arrive à la manche en cours, avec 0 point.
 Un salon où plus personne n'a la page ouverte depuis 2 minutes est supprimé tout seul. L'hôte
 peut aussi le supprimer tout de suite avec **Fermer le salon**.
 
-Pour une partie plus fluide (version optimisée) : `npm run partie`, qui fait un build puis lance le serveur.
+`npm run partie` fait un build puis lance le serveur : le démarrage est plus long, mais la partie est
+plus fluide qu'avec `npm run dev`.
 
 Raccourcis pour la version optimisée :
 - **Windows** : double-cliquer sur `lancer.cmd`. Il installe les dépendances au premier lancement.
@@ -222,6 +262,14 @@ des morceaux est découpée en étapes de quelques secondes.
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |
+| `npm run typecheck` | Vérifie les types (comme la CI) |
+
+## Contribuer
+
+Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des CSV, build). Les PR des
+contributeurs vont **obligatoirement vers `dev`**. `main` (branche par défaut) est la version stable :
+seuls les relecteurs (Lenny, Hamza, Shaleena) y fusionnent `dev` quand c'est prêt.
+Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Confidentialité
 
