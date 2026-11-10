@@ -70,23 +70,19 @@ dans le README.
    Les PR des nouveaux membres, elles, sont toujours relues par un relecteur.
 
 6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR
-   (`gh pr merge --squash`). Pas de « Create a merge commit » vers `dev` : il est réservé à la mise
-   en production. La branche est supprimée automatiquement.
+   (`gh pr merge --squash --delete-branch`). Pas de « Create a merge commit » vers `dev` : il est
+   réservé à la mise en production. GitHub ne supprime plus les branches tout seul : `--delete-branch`
+   (ou le bouton « Delete branch » après la fusion) s'en charge.
 
-7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, la faire passer dans `main`
-   par une branche `release/…`. **Jamais de PR directe avec `dev` comme source** : le dépôt supprime
-   la branche source après chaque fusion, et `dev` disparaîtrait.
+7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, ouvrir une PR `dev` → `main`
+   et la fusionner en « Create a merge commit » pour garder l'historique, **sans supprimer `dev`** :
 
    ```bash
-   git switch dev && git pull
-   git switch -c release/2026-11-10
-   git push -u origin release/2026-11-10
-   gh pr create --base main --title "Version du 10 novembre 2026"
+   gh pr create --base main --head dev --title "Version du …"
+   gh pr merge --merge
    ```
 
-   La fusionner en « Create a merge commit » (`gh pr merge --merge`) pour garder l'historique.
-   La branche `release/…` est supprimée toute seule. Ensuite, relancer le serveur depuis `main`
-   (`git switch main && git pull && npm install`).
+   Puis relancer le serveur depuis `main` : `git switch main && git pull && npm install`.
 
 ## Nouveaux membres : proposer une PR depuis un fork
 
