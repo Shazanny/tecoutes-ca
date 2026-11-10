@@ -1,6 +1,8 @@
 // Partie de test avec de fausses personnes : make simulation (ou npm run simulation).
 //
-// - Données à part dans .simulation/ (jamais les vraies parties, profils ni bibliothèques).
+// - Données à part, dans le dossier temporaire du système (jamais les vraies parties, profils ni
+//   bibliothèques). Hors du projet : sinon next dev verrait chaque écriture comme un changement de
+//   code et rechargerait la page en boucle.
 // - Les fausses personnes ont des morceaux tirés au hasard dans les classements Deezer :
 //   rien ne vient des bibliothèques des vrais joueurs, donc personne n'est spoilé.
 // - Le serveur tourne sur un autre port (4848 par défaut) ; tu joues « Toi » dans le navigateur
@@ -10,14 +12,16 @@
 //   SIM_PORT=4848      port du serveur de test
 //   SIM_BOTS=5         nombre maximum de bots (moins = places libres pour un 2e navigateur)
 //   SIM_TITRES=30      morceaux par fausse personne
+//   SIM_DIR=…          dossier des données de test (par défaut : dossier temporaire du système)
 
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
-const DIR = join(ROOT, ".simulation");
+const DIR = process.env.SIM_DIR ? resolve(process.env.SIM_DIR) : join(tmpdir(), "qui-ecoute-simulation");
 const PORT = Number(process.env.SIM_PORT) || 4848;
 const MAX_BOTS = process.env.SIM_BOTS === undefined ? Infinity : Number(process.env.SIM_BOTS);
 const PER_PERSON = Number(process.env.SIM_TITRES) || 30;
@@ -242,7 +246,7 @@ async function fillRooms() {
 
 // --- C'est parti ----------------------------------------------------------------
 
-// Une simulation tourne déjà ? On s'arrête avant de toucher à .simulation/ (ses salons y sont).
+// Une simulation tourne déjà ? On s'arrête avant de toucher à ses données (ses salons y sont).
 const portFree = await new Promise((done) => {
   const probe = createServer()
     .once("error", () => done(false))
@@ -268,5 +272,5 @@ const line = "─".repeat(60);
 console.log(`\n${line}\n  SIMULATION prête : http://localhost:${PORT}`);
 console.log("  1. Créer un salon, cocher les personnes, choisir « Toi ».");
 console.log("  2. Les bots rejoignent tout seuls, se disent prêts et votent.");
-console.log(`  Ctrl+C pour arrêter. Données de test : .simulation/ (recréé à chaque lancement)\n${line}\n`);
+console.log(`  Ctrl+C pour arrêter. Données de test : ${DIR} (recréé à chaque lancement)\n${line}\n`);
 await fillRooms();

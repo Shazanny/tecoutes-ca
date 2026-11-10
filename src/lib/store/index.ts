@@ -4,7 +4,7 @@ import { supabaseStore } from "./supabase-store";
 import type { Store } from "./types";
 
 export function supabaseConfigured(): boolean {
-  // Simulation (make simulation) : toujours les fichiers de .simulation/, jamais la vraie base.
+  // Simulation (make simulation) : toujours des fichiers à part, jamais la vraie base.
   if (process.env.QE_SIMULATION) return false;
   return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }

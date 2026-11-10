@@ -18,7 +18,7 @@ partie: $(DEPS)
 dev: $(DEPS)
 	npm run dev
 
-# Partie de test avec de fausses personnes et des bots (données à part dans .simulation/).
+# Partie de test avec de fausses personnes et des bots (données à part, hors du projet).
 simulation: $(DEPS)
 	npm run simulation
 
