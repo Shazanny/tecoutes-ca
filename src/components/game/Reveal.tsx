@@ -1,7 +1,7 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { Check, X, Zap } from "lucide-react";
+import { ArrowRight, Check, X, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
@@ -9,7 +9,7 @@ import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
-/** Révélation : la pochette, à qui c'était, la répartition des votes et ton résultat. */
+/** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat et qui a voté pour qui. */
 export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
   const r = round.reveal!;
   const me = state.me!;
@@ -177,6 +177,8 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         </motion.div>
       )}
 
+      <VoteSummary state={state} reveal={r} />
+
       <PhaseFooter
         now={now}
         endsAt={round.phaseEndsAt}
@@ -186,5 +188,70 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
         onHost={onNext}
       />
     </div>
+  );
+}
+
+/** Qui a voté pour qui : chaque joueur, son choix, juste ou non, et ses points. Visible par tous. */
+function VoteSummary({ state, reveal }: { state: RoomState; reveal: NonNullable<RoundView["reveal"]> }) {
+  const me = state.me!;
+  const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
+  const rows = state.players
+    .map((player) => ({ player, vote: reveal.votes.find((v) => v.playerId === player.id) }))
+    // Les meilleurs points d'abord, ceux qui n'ont pas voté à la fin.
+    .sort((a, b) => (b.vote?.points ?? -Infinity) - (a.vote?.points ?? -Infinity));
+  if (rows.length < 2) return null;
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: 2 }}
+      className="mx-auto w-full max-w-md space-y-2"
+      aria-label="Qui a voté pour qui"
+    >
+      <h3 className="text-center text-xs uppercase tracking-widest text-muted">Qui a voté pour qui</h3>
+      <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface-2/40">
+        {rows.map(({ player, vote }, i) => {
+          const voted = vote && vote.personId !== NO_VOTE ? vote.personId : null;
+          const right = voted !== null && reveal.owners.includes(voted);
+          const isMe = player.id === me.playerId;
+          return (
+            <motion.li
+              key={player.id}
+              initial={{ opacity: 0, x: -8 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ delay: 2.1 + i * 0.06 }}
+              className={`flex items-center gap-2 px-3 py-2 text-sm ${isMe ? "bg-accent-soft/60" : ""}`}
+            >
+              <Avatar person={personOf(player.personId)} size={28} />
+              <span className={`min-w-0 flex-1 truncate ${isMe ? "font-semibold" : ""}`}>{isMe ? "Toi" : player.pseudo}</span>
+              <ArrowRight size={14} className="shrink-0 text-muted" />
+              {voted ? (
+                <span className="flex w-24 shrink-0 items-center gap-2 sm:w-40">
+                  <span className="hidden sm:block">
+                    <Avatar person={personOf(voted)} size={24} dim={!right} />
+                  </span>
+                  <span className="truncate">{personOf(voted)?.name ?? voted}</span>
+                  {right ? (
+                    <Check size={15} strokeWidth={3} className="shrink-0 text-good" aria-label="bonne réponse" />
+                  ) : (
+                    <X size={15} strokeWidth={3} className="shrink-0 text-muted" aria-label="mauvaise réponse" />
+                  )}
+                </span>
+              ) : (
+                <span className="w-24 shrink-0 italic text-muted sm:w-40">pas voté</span>
+              )}
+              <span
+                className={`w-12 shrink-0 text-right font-semibold tabular-nums ${
+                  !vote ? "text-muted" : vote.points > 0 ? "text-good" : vote.points < 0 ? "text-accent-hover" : "text-muted"
+                }`}
+              >
+                {vote ? `${vote.points > 0 ? "+" : vote.points < 0 ? "−" : ""}${Math.abs(vote.points)}` : "–"}
+              </span>
+            </motion.li>
+          );
+        })}
+      </ul>
+    </motion.section>
   );
 }
