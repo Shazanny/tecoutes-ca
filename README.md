@@ -114,12 +114,14 @@ Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes e
   commun, pour tester les propriétaires multiples.
 - **Bots** : dès que le salon existe, ils prennent les places libres, se disent prêts et votent au
   hasard, chacun à son rythme. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
-  s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée.
+  s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée, et quittent le salon
+  2 minutes après la fin de la partie ou après 5 minutes sans que rien ne bouge.
 - **Données à part** : tout est dans `.simulation/`, recréé à chaque lancement. Les vraies parties,
   les profils et Supabase ne sont jamais touchés.
 - **Options** : `SIM_BOTS=3 make simulation` laisse des places libres pour un deuxième navigateur,
   `SIM_PORT` change le port (4848), `SIM_TITRES` le nombre de morceaux par personne (30).
 
+Si une simulation tourne déjà sur le port, la deuxième s'arrête sans toucher à `.simulation/`.
 Il faut internet (Deezer). Ne pas lancer `make dev` en même temps : les deux utilisent le même
 dossier `.next/`.
 
@@ -181,7 +183,8 @@ Seul le PC qui lance le serveur est concerné.
   2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
      Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tout le monde a voté.
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail
-     et le joueur le plus rapide.
+     et le joueur le plus rapide. En dessous, **qui a voté pour qui** : chaque joueur, son choix
+     (juste ou non) et ses points de la manche, visible par tout le monde.
   4. **Classement** : les places changent en direct, avec les points gagnés et les séries de
      bonnes réponses.
   5. Après la dernière manche, le **podium** se dévoile : 3e, 2e, puis 1er.

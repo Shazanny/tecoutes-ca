@@ -13,6 +13,7 @@
 
 import { spawn } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -121,6 +122,20 @@ class Bot {
     this.token = token;
     this.handled = new Set(); // manches déjà prises en charge
     this.gone = false;
+    this.lastPhase = "";
+    this.lastChange = Date.now();
+  }
+
+  /** Les bots interrogent le salon sans arrêt, ce qui le garderait ouvert pour toujours : ils partent
+   *  2 min après la fin de la partie, ou si plus rien ne bouge depuis 5 min (salon abandonné). */
+  idleTooLong(s) {
+    const phase = `${s.status}:${s.round?.trackId ?? ""}:${s.round?.status ?? ""}:${s.players.length}`;
+    if (phase !== this.lastPhase) {
+      this.lastPhase = phase;
+      this.lastChange = Date.now();
+    }
+    const idle = Date.now() - this.lastChange;
+    return idle > (s.status === "finished" ? 2 : 5) * 60_000;
   }
 
   async loop() {
@@ -145,6 +160,11 @@ class Bot {
     }
     if (!s.me) {
       log(this.person.name, `a été retiré du salon ${s.code}`);
+      this.gone = true;
+      return;
+    }
+    if (this.idleTooLong(s)) {
+      log(this.person.name, `quitte le salon ${this.code} (plus rien ne bouge)`);
       this.gone = true;
       return;
     }
@@ -221,6 +241,19 @@ async function fillRooms() {
 }
 
 // --- C'est parti ----------------------------------------------------------------
+
+// Une simulation tourne déjà ? On s'arrête avant de toucher à .simulation/ (ses salons y sont).
+const portFree = await new Promise((done) => {
+  const probe = createServer()
+    .once("error", () => done(false))
+    .once("listening", () => probe.close(() => done(true)))
+    .listen(PORT, "0.0.0.0");
+});
+if (!portFree) {
+  console.error(`\n  Le port ${PORT} est déjà utilisé : une simulation tourne sans doute déjà dans un autre terminal.`);
+  console.error(`  Ouvre http://localhost:${PORT}, ou arrête-la (Ctrl+C), ou choisis un autre port avec SIM_PORT=…\n`);
+  process.exit(1);
+}
 
 try {
   await prepareData();
