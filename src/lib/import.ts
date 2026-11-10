@@ -153,7 +153,12 @@ export function splitYoutubeTitle(raw: string): { title: string; artist: string 
   let title = m.slice(1).join(" - ");
   // On enlève les mentions (Official Video), (LIVE), [Monstercat Release]…
   // sauf celles qui changent le morceau (remix, feat.).
-  title = title.replace(/\(([^)]*)\)|\[([^\]]*)\]/g, (whole, a, b) => (/remix|feat|ft\./i.test(a ?? b ?? "") ? whole : " "));
+  // Parenthèses imbriquées, « (Album Version (Edited)) » : on part des plus internes.
+  for (let prev = ""; prev !== title; ) {
+    prev = title;
+    title = title.replace(/\(([^()]*)\)|\[([^[\]]*)\]/g, (whole, a, b) => (/remix|feat|ft\./i.test(a ?? b ?? "") ? whole.replace(/^\(/, "\u0000").replace(/\)$/, "\u0001") : " "));
+  }
+  title = title.replace(/\u0000/g, "(").replace(/\u0001/g, ")");
   title = title.replace(/\s+/g, " ").trim();
   if (!artist || !title) return null;
   return { artist, title };
