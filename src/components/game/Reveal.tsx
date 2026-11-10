@@ -188,7 +188,8 @@ function VoteChart({ state, reveal }: { state: RoomState; reveal: NonNullable<Ro
     owner: reveal.owners.includes(id),
     voters: reveal.votes.filter((v) => v.personId === id).map((v) => voterBubble(v.playerId)),
   }));
-  const max = Math.max(1, ...rows.map((r) => r.voters.length));
+  // Largeur proportionnelle au nombre de joueurs : 2 votes sur 6 = un tiers, toute la largeur = tout le monde.
+  const total = Math.max(1, state.players.length);
   // Ceux qui n'ont pas voté (y compris un propriétaire qui n'a rien choisi).
   const noVote = state.players
     .filter((p) => !reveal.votes.some((v) => v.playerId === p.id && v.personId !== NO_VOTE))
@@ -207,7 +208,7 @@ function VoteChart({ state, reveal }: { state: RoomState; reveal: NonNullable<Ro
           <div className="min-w-0 flex-1">
             <motion.div
               initial={{ width: "0%" }}
-              animate={{ width: `${Math.max(row.voters.length / max, 0) * 100}%` }}
+              animate={{ width: `${(row.voters.length / total) * 100}%` }}
               transition={{ delay: 1.1 + i * 0.07, type: "spring", stiffness: 110, damping: 18 }}
               className={`flex min-h-14 min-w-fit flex-wrap items-center gap-1.5 rounded-lg px-1.5 py-1 ${
                 row.owner ? "bg-accent" : "bg-surface-2"
