@@ -48,8 +48,11 @@ dans le README.
    npm run build
    ```
 
-   Et tester pour de vrai avec `npm run dev`. Pour ne pas toucher aux vraies parties ni aux
-   profils, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
+   Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
+   partie complète contre des bots, avec des données à part dans `.simulation/` et des morceaux
+   tirés sur Deezer. Rien ne touche aux vraies parties, aux profils ni aux bibliothèques des joueurs
+   (voir « Partie de test » dans le README). Pour tester avec les vraies personnes sans toucher aux
+   vraies parties, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
 
 3. **Commits courts, en français**, au présent : « Ajoute le malus du propriétaire »,
    « Corrige le chrono après un changement de vote ».

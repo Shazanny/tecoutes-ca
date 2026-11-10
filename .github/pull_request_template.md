@@ -21,7 +21,7 @@
 ## Vérifications
 
 - [ ] La CI est verte (lint, types, lecture des CSV, build)
-- [ ] Testé dans le navigateur, sans erreur dans la console
+- [ ] Testé dans le navigateur (par exemple avec `make simulation`), sans erreur dans la console
 - [ ] Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation
 - [ ] Aucune donnée privée ajoutée : pas de `.env.local`, de `data/accounts/` ni de `data/local-db/`
 - [ ] Le README est à jour si le fonctionnement change
