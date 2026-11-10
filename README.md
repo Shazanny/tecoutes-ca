@@ -198,7 +198,7 @@ Seul le PC qui lance le serveur est concerné.
      | **MASTERCLASS** | Une seule bonne réponse, sur au moins 3 votes |
      | **LOOSER** | Un propriétaire a voté pour quelqu'un d'autre : il n'a pas reconnu son morceau |
      | **OBVIOUS** | Au moins 70 % de bonnes réponses, sur au moins 3 votes |
-     | **FLASH** | Une bonne réponse en moins de 2 secondes |
+     | **FLASH** | Une bonne réponse en moins d'une seconde |
 
      Les règles sont dans `src/lib/callouts.ts`.
   4. **Classement** : les places changent en direct, avec les points gagnés et les séries de

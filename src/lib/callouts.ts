@@ -15,7 +15,7 @@ export type Callout = {
 };
 
 /** Temps de réponse sous lequel une bonne réponse est un « FLASH ». */
-export const FLASH_MS = 2000;
+export const FLASH_MS = 1000;
 
 function listNames(names: string[]): string {
   return names.length <= 1 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} et ${names.at(-1)}`;
