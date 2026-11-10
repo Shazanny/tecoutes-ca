@@ -1,3 +1,5 @@
+<!-- Les PR visent `dev`. Seules les mises en production vont de `dev` vers `main`. -->
+
 ## Quoi
 
 <!-- Ce que change la PR, en quelques lignes. -->

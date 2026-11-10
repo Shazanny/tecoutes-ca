@@ -1,13 +1,20 @@
 # Contribuer
 
-Tout passe par une pull request : personne ne pousse directement sur `main`.
+Tout passe par une pull request : personne ne pousse directement sur `dev` ni sur `main`.
+
+## Les branches
+
+- **`dev`** (branche par défaut) : le développement. Toutes les PR de fonctionnalités et de
+  corrections arrivent ici.
+- **`main`** : la version stable, celle qu'on lance pour jouer. Elle ne reçoit que des PR
+  `dev` → `main`, quand dev est testée et prête.
 
 ## Le parcours d'un changement
 
-1. **Partir de `main` à jour**
+1. **Partir de `dev` à jour**
 
    ```bash
-   git switch main
+   git switch dev
    git pull
    git switch -c feat/podium-anime
    ```
@@ -37,13 +44,18 @@ Tout passe par une pull request : personne ne pousse directement sur `main`.
    gh pr create
    ```
 
-   Le modèle de PR se remplit tout seul : quoi, pourquoi, comment tester, et une liste à cocher.
+   La PR vise `dev` (branche par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
+   comment tester, et une liste à cocher.
 
 5. **Relecture** : l'autre personne est ajoutée automatiquement comme relecteur (`.github/CODEOWNERS`).
    La CI (« Vérifications ») doit être verte.
 
-6. **Fusion** en « Squash and merge » : un seul commit par PR sur `main`, avec le titre de la PR.
+6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR.
    La branche est supprimée automatiquement.
+
+7. **Mise en production** : quand `dev` est prête, ouvrir une PR `dev` → `main`
+   (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
+   « Create a merge commit » pour garder l'historique, puis relancer le serveur depuis `main`.
 
 ## Règles du projet
 
