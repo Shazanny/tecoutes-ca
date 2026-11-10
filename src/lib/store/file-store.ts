@@ -24,7 +24,12 @@ function accountPath(kind: "libraries" | "avatars", id: string, ext = "") {
   return join(ACCOUNTS_DIR, kind, id + ext);
 }
 
-// Verrou d'écriture partagé par toutes les routes du même processus.
+// Verrou partagé par toutes les routes du même processus, pour les écritures ET les lectures.
+// Les lectures y passent aussi : sous Windows, un fichier ouvert en lecture empêche de le remplacer
+// par renommage (EPERM). Sans ça, avec les navigateurs qui lisent l'état en continu, presque chaque
+// écriture finissait en écriture directe, et une lecture au même moment trouvait un fichier à moitié
+// écrit : salon introuvable, joueur « retiré », 401… Avec le verrou, rien n'est lu pendant l'écriture.
+// À l'intérieur du verrou, on lit avec les fonctions « brutes » (readDb…), sinon il s'attendrait lui-même.
 const g = globalThis as unknown as { __qeLock?: Promise<unknown> };
 
 function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -34,33 +39,61 @@ function withLock<T>(fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
-async function readJson<T>(file: string, fallback: T): Promise<T> {
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Lit un fichier JSON. Absent : `fallback`. Illisible (serveur coupé pendant une écriture…) :
+ * `fallback` aussi pour les données jetables (parties, cache Deezer), mais une erreur pour les
+ * profils : sinon l'écriture suivante remplacerait tous les profils par une liste vide.
+ */
+async function readJson<T>(file: string, fallback: T, ifBroken: "fallback" | "throw" = "fallback"): Promise<T> {
+  let text: string;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      text = await readFile(file, "utf8");
+      break;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") return fallback;
+      // Fichier bloqué un instant (antivirus, indexation Windows) : on réessaie.
+      if (attempt >= 4) throw e;
+      await sleep(20 * (attempt + 1));
+    }
+  }
   try {
-    return JSON.parse(await readFile(file, "utf8")) as T;
+    return JSON.parse(text) as T;
   } catch {
-    return fallback;
+    if (ifBroken === "fallback") return fallback;
+    throw new Error(`${file} est illisible (JSON invalide) : restaure-le depuis une copie avant de relancer le jeu.`);
   }
 }
 
 async function writeJson(file: string, data: unknown) {
   await mkdir(dirname(file), { recursive: true });
+  const text = JSON.stringify(data);
   const tmp = `${file}.${process.pid}.tmp`;
-  await writeFile(tmp, JSON.stringify(data));
-  try {
-    await rename(tmp, file);
-  } catch {
-    // Windows refuse parfois le renommage si le fichier est ouvert ailleurs.
-    await writeFile(file, JSON.stringify(data));
+  await writeFile(tmp, text);
+  // Le renommage remplace le fichier d'un coup : jamais de fichier à moitié écrit. Un antivirus ou
+  // l'indexation Windows peut le bloquer un instant : on réessaie avant l'écriture directe.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      await rename(tmp, file);
+      return;
+    } catch {
+      await sleep(20 * (attempt + 1));
+    }
   }
+  await writeFile(file, text);
+  await rm(tmp, { force: true });
 }
 
 const emptyDb = (): Db => ({ rooms: [], players: [], picks: [], tracks: [], votes: [] });
 
-const read = () => readJson<Db>(DB_FILE, emptyDb());
+const readDb = () => readJson<Db>(DB_FILE, emptyDb());
+const read = () => withLock(readDb);
 
 function mutate<T>(fn: (db: Db) => T): Promise<T> {
   return withLock(async () => {
-    const db = await read();
+    const db = await readDb();
     const result = fn(db);
     await writeJson(DB_FILE, db);
     return result;
@@ -69,21 +102,24 @@ function mutate<T>(fn: (db: Db) => T): Promise<T> {
 
 const now = () => new Date().toISOString();
 
-const readAccounts = () => readJson<AccountRow[]>(ACCOUNTS_FILE, []);
+const readAccountsRaw = () => readJson<AccountRow[]>(ACCOUNTS_FILE, [], "throw");
+const readAccounts = () => withLock(readAccountsRaw);
 
 function mutateAccounts<T>(fn: (rows: AccountRow[]) => T): Promise<T> {
   return withLock(async () => {
-    const rows = await readAccounts();
+    const rows = await readAccountsRaw();
     const result = fn(rows);
     await writeJson(ACCOUNTS_FILE, rows);
     return result;
   });
 }
 
+const readLibraryRaw = (file: string) => readJson<LibraryFileRow[]>(file, [], "throw");
+
 function mutateLibrary(accountId: string, fn: (rows: LibraryFileRow[]) => LibraryFileRow[]): Promise<void> {
   const file = accountPath("libraries", accountId, ".json");
   return withLock(async () => {
-    await writeJson(file, fn(await readJson<LibraryFileRow[]>(file, [])));
+    await writeJson(file, fn(await readLibraryRaw(file)));
   });
 }
 
@@ -228,7 +264,7 @@ export const fileStore: Store = {
     }),
 
   cacheGet: async (keys) => {
-    const cache = await readJson<Record<string, CacheRow>>(CACHE_FILE, {});
+    const cache = await withLock(() => readJson<Record<string, CacheRow>>(CACHE_FILE, {}));
     const out = new Map<string, CacheRow>();
     for (const k of keys) if (cache[k]) out.set(k, cache[k]);
     return out;
@@ -264,7 +300,7 @@ export const fileStore: Store = {
 
   listLibraryFiles: async (accountId) => {
     if (!ID_RE.test(accountId)) return [];
-    return readJson<LibraryFileRow[]>(accountPath("libraries", accountId, ".json"), []);
+    return withLock(() => readLibraryRaw(accountPath("libraries", accountId, ".json")));
   },
   saveLibraryFile: (row) => mutateLibrary(row.account_id, (rows) => [...rows.filter((f) => f.id !== row.id), row]),
   deleteLibraryFile: (accountId, id) => mutateLibrary(accountId, (rows) => rows.filter((f) => f.id !== id)),
