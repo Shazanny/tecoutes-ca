@@ -15,9 +15,9 @@ const TONES: Record<CalloutTone, { fill: string; depth: string; glow: string }> 
 };
 
 /** Juste après « Dans la bibliothèque de » : le mot claque au centre de l'écran. */
-export const CALLOUT_SHOW_AT_MS = 1500;
+export const CALLOUT_SHOW_AT_MS = 1200;
 /** Temps à l'écran avant de se poser en badge (les votes s'affichent ensuite). */
-export const CALLOUT_HOLD_MS = 2300;
+export const CALLOUT_HOLD_MS = 1400;
 
 /** Relief façon borne d'arcade : contour noir, extrusion vers le bas, lueur. */
 function arcadeShadow(tone: CalloutTone) {
@@ -26,7 +26,7 @@ function arcadeShadow(tone: CalloutTone) {
   return `${extrusion}, 0 8px 0 #000, 0 12px 24px rgba(0, 0, 0, 0.6), 0 0 48px ${glow}`;
 }
 
-/** Grande annonce animée par-dessus l'écran, puis petit badge qui reste dans la révélation. */
+/** Le mot seul, en grand et animé par-dessus l'écran, puis un petit badge avec la phrase qui explique. */
 export function ArcadeCallout({ callout }: { callout: Callout }) {
   const reduce = useReducedMotion();
   const [phase, setPhase] = useState<"wait" | "show" | "done">("wait");
@@ -101,36 +101,34 @@ export function ArcadeCallout({ callout }: { callout: Callout }) {
               >
                 {callout.word}
               </motion.span>
-              <motion.span
-                className="rounded-md bg-black/75 px-4 py-1.5 text-xs font-bold uppercase tracking-[0.2em] text-white sm:text-sm"
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: reduce ? 0 : 0.3, type: "spring", stiffness: 300, damping: 20 }}
-              >
-                {callout.line}
-              </motion.span>
             </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Ce qui reste une fois l'annonce passée : un petit badge sous « Dans la bibliothèque de ». */}
-      {/* Place réservée dès le début : rien ne bouge quand le badge arrive. */}
-      <div className="flex h-9 items-center justify-center">
+      {/* Place réservée dès le début : rien ne bouge quand le badge et sa phrase arrivent. */}
+      <div className="flex min-h-16 flex-col items-center justify-start gap-1.5">
         {phase === "done" && (
-          <motion.div
-            initial={{ opacity: 0, scale: 1.6 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", stiffness: 400, damping: 18 }}
-          >
-            <span
+          <>
+            <motion.span
               className="inline-block -rotate-3 -skew-x-6 rounded-md border-2 border-black px-3 py-0.5 font-arcade text-lg uppercase"
               style={{ background: tone.fill, color: "#000", boxShadow: `0 3px 0 ${tone.depth}, 0 0 18px ${tone.glow}` }}
-              title={callout.line}
+              initial={{ opacity: 0, scale: 1.6 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ type: "spring", stiffness: 400, damping: 18 }}
             >
               {callout.word}
-            </span>
-          </motion.div>
+            </motion.span>
+            <motion.span
+              className="text-center text-sm text-muted"
+              initial={{ opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.15 }}
+            >
+              {callout.line}
+            </motion.span>
+          </>
         )}
       </div>
     </>
