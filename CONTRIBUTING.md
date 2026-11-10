@@ -73,9 +73,20 @@ dans le README.
    (`gh pr merge --squash`). Pas de « Create a merge commit » vers `dev` : il est réservé à la mise
    en production. La branche est supprimée automatiquement.
 
-7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, ouvrir une PR `dev` → `main`
-   (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
-   « Create a merge commit » pour garder l'historique, puis relancer le serveur depuis `main`.
+7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, la faire passer dans `main`
+   par une branche `release/…`. **Jamais de PR directe avec `dev` comme source** : le dépôt supprime
+   la branche source après chaque fusion, et `dev` disparaîtrait.
+
+   ```bash
+   git switch dev && git pull
+   git switch -c release/2026-11-10
+   git push -u origin release/2026-11-10
+   gh pr create --base main --title "Version du 10 novembre 2026"
+   ```
+
+   La fusionner en « Create a merge commit » (`gh pr merge --merge`) pour garder l'historique.
+   La branche `release/…` est supprimée toute seule. Ensuite, relancer le serveur depuis `main`
+   (`git switch main && git pull && npm install`).
 
 ## Nouveaux membres : proposer une PR depuis un fork
 
