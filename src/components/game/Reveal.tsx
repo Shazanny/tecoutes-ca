@@ -4,9 +4,11 @@ import NumberFlow from "@number-flow/react";
 import { Check, X, Zap } from "lucide-react";
 import { motion } from "motion/react";
 import { useEffect, useState } from "react";
+import { pickCallout } from "@/lib/callouts";
 import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
+import { ArcadeCallout } from "./ArcadeCallout";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
 /** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat. */
@@ -40,6 +42,8 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
   const fastestPlayer = fastest && state.players.find((p) => p.id === fastest.playerId);
 
   const startedAt = round.phaseEndsAt ? round.phaseEndsAt - TIMING.reveal : null;
+  // Annonce style arcade (« OBVIOUS », « MASTERCLASS »…) selon les votes : calculée une fois par révélation.
+  const [callout] = useState(() => pickCallout(r, state.players, me.playerId, (id) => personOf(id)?.name ?? id));
 
   return (
     <div className="space-y-7">
@@ -82,6 +86,8 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           ))}
         </div>
       </motion.div>
+
+      {callout && <ArcadeCallout callout={callout} />}
 
       <VoteChart state={state} reveal={r} />
 
