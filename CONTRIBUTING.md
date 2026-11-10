@@ -9,6 +9,13 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 - **`main`** : la version stable, celle qu'on lance pour jouer. Elle ne reçoit que des PR
   `dev` → `main`, quand dev est testée et prête.
 
+## Qui fait quoi
+
+- **Relecteurs** (équipe `relecteurs` : Lenny, Hamza, Shaleena) : droit d'écriture sur le dépôt.
+  Ils créent leurs branches ici, relisent, acceptent et fusionnent les PR.
+- **Nouveaux membres** de l'organisation : lecture seule. Ils proposent leurs changements par une
+  PR depuis leur copie du dépôt (fork), sans pouvoir fusionner. Voir plus bas.
+
 ## Le parcours d'un changement
 
 1. **Partir de `dev` à jour**
@@ -56,6 +63,23 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 7. **Mise en production** : quand `dev` est prête, ouvrir une PR `dev` → `main`
    (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
    « Create a merge commit » pour garder l'historique, puis relancer le serveur depuis `main`.
+
+## Nouveaux membres : proposer une PR depuis un fork
+
+1. Sur GitHub, bouton **Fork** du dépôt `Shazanny/tecoutes-a-` (la copie reste privée).
+2. Cloner sa copie et la relier au dépôt d'origine :
+
+   ```bash
+   gh repo clone <ton-pseudo>/tecoutes-a-
+   cd tecoutes-a-
+   git switch -c feat/mon-idee origin/dev
+   ```
+
+3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm run test:import`, `npm run build`),
+   puis pousser sur sa copie : `git push -u origin feat/mon-idee`.
+4. Ouvrir la PR vers `Shazanny/tecoutes-a-`, branche `dev` :
+   `gh pr create --repo Shazanny/tecoutes-a- --base dev`.
+5. Un relecteur la relit, demande des changements si besoin, puis la fusionne.
 
 ## Règles du projet
 
