@@ -14,6 +14,7 @@
   --color-good: #22c55e;
   --font-sans: var(--font-geist-sans), system-ui, sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-arcade: var(--font-bungee), Impact, sans-serif;
 }
 
 :root {

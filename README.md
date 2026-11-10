@@ -186,6 +186,21 @@ Seul le PC qui lance le serveur est concerné.
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail
      et le joueur le plus rapide. La répartition montre **qui a voté pour qui** : une barre par
      personne, avec dedans la photo et le nom de ceux qui l'ont choisie, et ceux qui n'ont pas voté.
+     Selon les votes, une **annonce style arcade** claque à l'écran, puis reste en petit badge.
+     Une seule par manche, la première qui s'applique dans cet ordre :
+
+     | Annonce | Quand |
+     | --- | --- |
+     | **PERFECT** | Tout le monde a voté et trouvé |
+     | **WTF ??** | Personne n'a trouvé, et au moins la moitié a voté pour la même mauvaise personne |
+     | **CHAOS** | Personne n'a trouvé, et chacun a donné une réponse différente |
+     | **MYSTERY** | Personne n'a trouvé (les autres cas) |
+     | **MASTERCLASS** | Une seule bonne réponse, sur au moins 3 votes |
+     | **LOOSER** | Un propriétaire a voté pour quelqu'un d'autre : il n'a pas reconnu son morceau |
+     | **OBVIOUS** | Au moins 70 % de bonnes réponses, sur au moins 3 votes |
+     | **FLASH** | Une bonne réponse en moins de 2 secondes |
+
+     Les règles sont dans `src/lib/callouts.ts`.
   4. **Classement** : les places changent en direct, avec les points gagnés et les séries de
      bonnes réponses.
   5. Après la dernière manche, le **podium** se dévoile : 3e, 2e, puis 1er.
