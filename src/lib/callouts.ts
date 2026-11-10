@@ -4,9 +4,9 @@
 import { NO_VOTE } from "./scoring";
 import type { PublicPlayer, RevealView } from "./types";
 
-export type CalloutTone = "gold" | "green" | "red" | "purple" | "cyan" | "orange";
+export type CalloutTone = "gold" | "green" | "red" | "purple" | "cyan" | "orange" | "pink";
 
-export type CalloutId = "perfect" | "wtf" | "chaos" | "mystery" | "masterclass" | "looser" | "obvious" | "flash";
+export type CalloutId = "perfect" | "wtf" | "chaos" | "mystery" | "masterclass" | "tecoutes" | "looser" | "obvious" | "flash";
 
 export type Callout = {
   id: CalloutId;
@@ -31,13 +31,14 @@ function listNames(names: string[]): string {
  */
 export const RARITY: Record<CalloutId, number> = {
   wtf: 0.4,
-  mystery: 2.5,
+  mystery: 2.6,
+  masterclass: 4.4,
   chaos: 8.7,
-  perfect: 10,
-  looser: 14.9,
-  masterclass: 15.9,
+  perfect: 9.9,
+  tecoutes: 11.6,
+  looser: 15,
   flash: 22.6,
-  obvious: 32.1,
+  obvious: 32.2,
 };
 
 /** Toutes les annonces qui s'appliquent à cette manche, sans ordre. */
@@ -86,11 +87,18 @@ export function matchingCallouts(
     out.push({ id: "mystery", word: "MYSTERY", line: "Personne n'a trouvé", tone: "purple" });
   }
 
-  // Une seule bonne réponse au milieu des autres.
+  // Une seule bonne réponse au milieu des autres : MASTERCLASS si c'est quelqu'un d'autre,
+  // « T'ÉCOUTES ÇA ? » si c'est le propriétaire qui a reconnu son morceau et personne d'autre.
   if (right.length === 1 && n >= 3) {
     const who = nameOf(right[0].playerId);
-    const line = who === "toi" ? "Tu es le seul à avoir trouvé" : `Seul ${who} a trouvé`;
-    out.push({ id: "masterclass", word: "MASTERCLASS", line, tone: "cyan" });
+    const ownOnly = reveal.owners.includes(personOfPlayer(right[0].playerId) ?? "");
+    if (ownOnly) {
+      const line = who === "toi" ? "Personne d'autre que toi ne l'a reconnu" : `Personne d'autre que ${who} ne l'a reconnu`;
+      out.push({ id: "tecoutes", word: "T'ÉCOUTES ÇA ?", line, tone: "pink" });
+    } else {
+      const line = who === "toi" ? "Tu es le seul à avoir trouvé" : `Seul ${who} a trouvé`;
+      out.push({ id: "masterclass", word: "MASTERCLASS", line, tone: "cyan" });
+    }
   }
 
   // Un propriétaire a voté pour quelqu'un d'autre que lui : il n'a pas reconnu son morceau.

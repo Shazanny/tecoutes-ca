@@ -196,11 +196,12 @@ Seul le PC qui lance le serveur est concerné.
      | Annonce | Quand | Fréquence |
      | --- | --- | --- |
      | **WTF ??** | Personne n'a trouvé, et au moins la moitié (et au moins 3 personnes) a voté pour la même mauvaise personne | 0,4 % |
-     | **MYSTERY** | Personne n'a trouvé (sans piège commun ni réponses toutes différentes) | 2,5 % |
+     | **MYSTERY** | Personne n'a trouvé (sans piège commun ni réponses toutes différentes) | 2,6 % |
+     | **MASTERCLASS** | Une seule bonne réponse sur au moins 3 votes, et ce n'est pas le propriétaire | 4,4 % |
      | **CHAOS** | Chacun a voté pour quelqu'un de différent (au moins 3 votes) | 9 % |
      | **PERFECT** | Tout le monde a voté et trouvé | 10 % |
+     | **T'ÉCOUTES ÇA ?** | Seul le propriétaire a reconnu son morceau, sur au moins 3 votes | 12 % |
      | **LOOSER** | Un propriétaire a voté pour quelqu'un d'autre | 15 % |
-     | **MASTERCLASS** | Une seule bonne réponse, sur au moins 3 votes | 16 % |
      | **FLASH** | Une bonne réponse en moins de 2 secondes | 22 % |
      | **OBVIOUS** | Au moins 70 % de bonnes réponses, sur au moins 3 votes | 32 % |
 
