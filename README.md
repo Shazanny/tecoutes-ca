@@ -7,6 +7,9 @@ le morceau. Les résultats tombent quand tout le monde a voté, avec un classeme
 Chaque joueur est sur son PC. Un seul PC fait tourner le serveur et les autres s'y connectent
 par le réseau local.
 
+Pour essayer le jeu seul, avec de fausses personnes et des bots qui votent : `make simulation`
+(voir [Partie de test](#partie-de-test-simulation)).
+
 ## Installer le jeu
 
 Seul le PC qui fait tourner le serveur a besoin d'installer le jeu. Les autres joueurs n'ont besoin
@@ -88,8 +91,8 @@ plus fluide qu'avec `npm run dev`.
 Raccourcis pour la version optimisée :
 - **Windows** : double-cliquer sur `lancer.cmd`. Il installe les dépendances au premier lancement.
   Fermer la fenêtre arrête le serveur.
-- **make** : `make` lance la version optimisée, `make dev` le mode développement, `make aide`
-  liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
+- **make** : `make` lance la version optimisée, `make dev` le mode développement,
+  `make simulation` une partie de test avec des bots, `make aide` liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
 
 Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
 Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
