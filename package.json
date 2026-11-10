@@ -2,6 +2,9 @@
   "name": "tekoutesa",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=22.12"
+  },
   "scripts": {
     "predev": "npm run normalize",
     "dev": "node scripts/serve.mjs",

@@ -9,7 +9,9 @@ par le réseau local.
 
 ## Lancer une partie
 
-Il faut [Node.js](https://nodejs.org) 20.12 ou plus récent.
+Il faut [Node.js](https://nodejs.org) 22.12 ou plus récent (24 conseillé). Avec une version plus ancienne,
+`npm install` s'arrête et indique la version demandée. Avec fnm, le fichier `.node-version` choisit
+la bonne version tout seul dans le dossier du projet.
 
 ```bash
 npm install
