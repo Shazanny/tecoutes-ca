@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { IdentityForm, identityPayload } from "@/components/IdentityForm";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Avatar, ErrorText, Logo } from "@/components/ui";
-import { api, saveToken } from "@/lib/client";
+import { api, getAccountSession, saveToken } from "@/lib/client";
 import { DEFAULT_SETTINGS, type PublicPerson, type Settings } from "@/lib/types";
 
 export default function CreateRoom() {
@@ -20,7 +20,15 @@ export default function CreateRoom() {
 
   useEffect(() => {
     api<PublicPerson[]>("/api/persons")
-      .then(setPersons)
+      .then((list) => {
+        setPersons(list);
+        // Connecté à un profil : on le coche et on le choisit comme « Et toi ? ».
+        const me = getAccountSession();
+        if (me && list.some((p) => p.id === me.id)) {
+          setPresent([me.id]);
+          setIdentity((v) => ({ ...v, personId: me.id }));
+        }
+      })
       .catch(() => setError("Impossible de charger la liste des joueurs."));
   }, []);
 
@@ -80,7 +88,7 @@ export default function CreateRoom() {
             );
           })}
         </div>
-        <div className="flex gap-2 text-sm">
+        <div className="flex flex-wrap gap-2 text-sm">
           <button type="button" className="text-muted underline-offset-2 hover:text-text hover:underline" onClick={() => setPresent((persons ?? []).map((p) => p.id))}>
             Tout le monde
           </button>
@@ -88,6 +96,12 @@ export default function CreateRoom() {
           <button type="button" className="text-muted underline-offset-2 hover:text-text hover:underline" onClick={() => setPresent([])}>
             Personne
           </button>
+          <span className="ml-auto text-muted">
+            Quelqu&apos;un manque ?{" "}
+            <Link href="/profil" className="text-text underline-offset-2 hover:underline">
+              Créer un profil
+            </Link>
+          </span>
         </div>
       </section>
 

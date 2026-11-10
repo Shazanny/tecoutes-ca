@@ -131,11 +131,33 @@ Quand l'export fournit un code ISRC ou un ID Deezer, il est gardé à côté du 
 pour retrouver le morceau exact sur Deezer. Sinon, le jeu fait une recherche souple : accents,
 casse et ponctuation sont ignorés, et le titre **et** l'artiste doivent correspondre.
 
-Ajouter quelqu'un : ajouter une ligne dans `data/persons.json` et créer son dossier dans
-`data/players/`. Une personne sans CSV peut choisir ses morceaux à la main dans le salon
+Ajouter quelqu'un : le plus simple est qu'il crée son profil depuis le jeu (voir « Profils »).
+Sinon, ajouter une ligne dans `data/persons.json` et créer son dossier dans `data/players/`. Une personne sans CSV peut choisir ses morceaux à la main dans le salon
 (recherche dans le catalogue Deezer).
 
 Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans `data/fixtures/`.
+
+## Profils
+
+Chacun peut aussi créer son profil depuis le jeu, sans toucher aux fichiers : bouton **Créer mon
+profil** en haut de l'accueil.
+
+- **Création** : un prénom et un mot de passe, pas d'e-mail. Le profil apparaît tout de suite dans
+  la liste des personnes quand on crée un salon.
+- **Profils d'origine** (ceux de `data/persons.json`) : « J'ai déjà un profil », puis choisir un mot
+  de passe à la première connexion. Tant que personne ne l'a fait, n'importe qui peut le réclamer.
+- **Musiques** : glisser un ou plusieurs exports CSV, dans les mêmes formats que plus haut. Le fichier
+  est converti tout de suite et seul le résultat est gardé : le jeu ne lit toujours aucun CSV. Un
+  fichier du même nom remplace l'ancien. Pour un profil d'origine, les imports s'ajoutent aux
+  exports de `data/players/`, sans doublons.
+- **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
+  par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
+- **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.
+- Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
+
+Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est
+pas versionné : copier ce dossier pour les garder en changeant de PC. Avec Supabase, ils vont dans
+les tables `accounts`, `account_files` et `account_avatars`.
 
 ## Musique (Deezer, sans compte)
 

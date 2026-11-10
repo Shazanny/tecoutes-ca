@@ -3,7 +3,7 @@
 // Outils côté navigateur : appels API, jeton du joueur, état du salon en direct.
 
 import { createClient, type RealtimeChannel } from "@supabase/supabase-js";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { RoomState } from "./types";
 
 const tokenKey = (code: string) => `qe:token:${code.toUpperCase()}`;
@@ -42,16 +42,21 @@ export class ApiError extends Error {
 
 export async function api<T = unknown>(
   path: string,
-  opts: { method?: string; body?: unknown; code?: string; timeoutMs?: number } = {},
+  opts: { method?: string; body?: unknown; code?: string; account?: boolean; timeoutMs?: number } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
-  if (opts.body !== undefined) headers["content-type"] = "application/json";
+  // Fichiers (CSV, photo) : envoyés tels quels, le navigateur pose le bon type.
+  const raw = opts.body instanceof FormData || opts.body instanceof Blob;
+  if (opts.body !== undefined && !raw) headers["content-type"] = "application/json";
+  if (opts.body instanceof Blob && opts.body.type) headers["content-type"] = opts.body.type;
   const token = opts.code ? getToken(opts.code) : null;
   if (token) headers["x-player-token"] = token;
+  const session = opts.account ? getAccountSession() : null;
+  if (session) headers["x-account-token"] = session.token;
   const res = await fetch(path, {
     method: opts.method ?? (opts.body !== undefined ? "POST" : "GET"),
     headers,
-    body: opts.body !== undefined ? JSON.stringify(opts.body) : undefined,
+    body: opts.body === undefined ? undefined : raw ? (opts.body as BodyInit) : JSON.stringify(opts.body),
     cache: "no-store",
     // Une requête bloquée ne doit jamais figer l'écran : on abandonne et on réessaie.
     signal: AbortSignal.timeout(opts.timeoutMs ?? 30000),
@@ -59,6 +64,64 @@ export async function api<T = unknown>(
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, (data as { error?: string }).error ?? "Erreur réseau.");
   return data as T;
+}
+
+// ---------------------------------------------------------------------------
+// Profil connecté sur ce navigateur (jeton `id.secret` donné à la connexion)
+
+const ACCOUNT_KEY = "qe:account";
+const ACCOUNT_EVENT = "qe:account";
+
+export type AccountSession = { id: string; token: string };
+
+function readAccountRaw(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return localStorage.getItem(ACCOUNT_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function parseSession(raw: string | null): AccountSession | null {
+  if (!raw) return null;
+  const id = raw.split(".")[0];
+  return id ? { id, token: raw } : null;
+}
+
+export function getAccountSession(): AccountSession | null {
+  return parseSession(readAccountRaw());
+}
+
+export function saveAccountSession(token: string) {
+  try {
+    localStorage.setItem(ACCOUNT_KEY, token);
+  } catch {
+    // Navigation privée : il faudra se reconnecter au prochain chargement.
+  }
+  window.dispatchEvent(new Event(ACCOUNT_EVENT));
+}
+
+export function forgetAccountSession() {
+  try {
+    localStorage.removeItem(ACCOUNT_KEY);
+  } catch {}
+  window.dispatchEvent(new Event(ACCOUNT_EVENT));
+}
+
+function subscribeAccount(onChange: () => void) {
+  window.addEventListener(ACCOUNT_EVENT, onChange);
+  window.addEventListener("storage", onChange);
+  return () => {
+    window.removeEventListener(ACCOUNT_EVENT, onChange);
+    window.removeEventListener("storage", onChange);
+  };
+}
+
+/** Profil connecté, mis à jour à la connexion, à la déconnexion et depuis les autres onglets. */
+export function useAccountSession(): AccountSession | null {
+  const raw = useSyncExternalStore(subscribeAccount, readAccountRaw, () => null);
+  return useMemo(() => parseSession(raw), [raw]);
 }
 
 /** Action d'un joueur dans un salon (vote, lancer, suivant…). */

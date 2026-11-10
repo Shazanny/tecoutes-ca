@@ -2,15 +2,26 @@
 // n'est pas configuré : rien à installer, idéal pour jouer sur le réseau local.
 // Rien n'est gardé en mémoire entre deux requêtes : chaque opération relit le fichier.
 
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import type { CacheRow, PickRow, PlayerRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import type { AccountRow, CacheRow, LibraryFileRow, PickRow, PlayerRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
 type Db = { rooms: RoomRow[]; players: PlayerRow[]; picks: PickRow[]; tracks: TrackRow[]; votes: VoteRow[] };
 
 const DIR = join(process.cwd(), "data", "local-db");
 const DB_FILE = join(DIR, "db.json");
 const CACHE_FILE = join(DIR, "deezer-cache.json");
+
+// Profils créés depuis le jeu : à part des parties, pour pouvoir vider data/local-db sans les perdre.
+const ACCOUNTS_DIR = join(process.cwd(), "data", "accounts");
+const ACCOUNTS_FILE = join(ACCOUNTS_DIR, "accounts.json");
+const ID_RE = /^[a-z0-9-]{1,40}$/;
+
+/** Chemin d'un fichier propre à un profil. L'identifiant est vérifié : jamais de « ../ ». */
+function accountPath(kind: "libraries" | "avatars", id: string, ext = "") {
+  if (!ID_RE.test(id)) throw new Error("Identifiant de profil invalide.");
+  return join(ACCOUNTS_DIR, kind, id + ext);
+}
 
 // Verrou d'écriture partagé par toutes les routes du même processus.
 const g = globalThis as unknown as { __qeLock?: Promise<unknown> };
@@ -31,7 +42,7 @@ async function readJson<T>(file: string, fallback: T): Promise<T> {
 }
 
 async function writeJson(file: string, data: unknown) {
-  await mkdir(DIR, { recursive: true });
+  await mkdir(dirname(file), { recursive: true });
   const tmp = `${file}.${process.pid}.tmp`;
   await writeFile(tmp, JSON.stringify(data));
   try {
@@ -56,6 +67,24 @@ function mutate<T>(fn: (db: Db) => T): Promise<T> {
 }
 
 const now = () => new Date().toISOString();
+
+const readAccounts = () => readJson<AccountRow[]>(ACCOUNTS_FILE, []);
+
+function mutateAccounts<T>(fn: (rows: AccountRow[]) => T): Promise<T> {
+  return withLock(async () => {
+    const rows = await readAccounts();
+    const result = fn(rows);
+    await writeJson(ACCOUNTS_FILE, rows);
+    return result;
+  });
+}
+
+function mutateLibrary(accountId: string, fn: (rows: LibraryFileRow[]) => LibraryFileRow[]): Promise<void> {
+  const file = accountPath("libraries", accountId, ".json");
+  return withLock(async () => {
+    await writeJson(file, fn(await readJson<LibraryFileRow[]>(file, [])));
+  });
+}
 
 function patchRoom(room: RoomRow, patch: RoomPatch) {
   Object.assign(room, patch, { updated_at: now() });
@@ -181,4 +210,50 @@ export const fileStore: Store = {
       for (const r of rows) cache[r.key] = r;
       await writeJson(CACHE_FILE, cache);
     }),
+
+  listAccounts: readAccounts,
+  getAccount: async (id) => (await readAccounts()).find((a) => a.id === id) ?? null,
+  insertAccount: (row) =>
+    mutateAccounts((rows) => {
+      if (rows.some((a) => a.id === row.id)) return false;
+      rows.push(row);
+      return true;
+    }),
+  updateAccount: (id, patch) =>
+    mutateAccounts((rows) => {
+      const a = rows.find((x) => x.id === id);
+      if (a) Object.assign(a, patch, { updated_at: now() });
+    }),
+  async deleteAccount(id) {
+    await mutateAccounts((rows) => {
+      const i = rows.findIndex((a) => a.id === id);
+      if (i !== -1) rows.splice(i, 1);
+    });
+    await rm(accountPath("libraries", id, ".json"), { force: true });
+    await rm(accountPath("avatars", id), { force: true });
+  },
+
+  listLibraryFiles: async (accountId) => {
+    if (!ID_RE.test(accountId)) return [];
+    return readJson<LibraryFileRow[]>(accountPath("libraries", accountId, ".json"), []);
+  },
+  saveLibraryFile: (row) => mutateLibrary(row.account_id, (rows) => [...rows.filter((f) => f.id !== row.id), row]),
+  deleteLibraryFile: (accountId, id) => mutateLibrary(accountId, (rows) => rows.filter((f) => f.id !== id)),
+
+  async getAvatar(accountId) {
+    if (!ID_RE.test(accountId)) return null;
+    try {
+      return new Uint8Array(await readFile(accountPath("avatars", accountId)));
+    } catch {
+      return null;
+    }
+  },
+  async putAvatar(accountId, data) {
+    const file = accountPath("avatars", accountId);
+    await mkdir(dirname(file), { recursive: true });
+    await writeFile(file, data);
+  },
+  async deleteAvatar(accountId) {
+    await rm(accountPath("avatars", accountId), { force: true });
+  },
 };

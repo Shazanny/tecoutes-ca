@@ -1,12 +1,15 @@
 import "server-only";
 import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import type { LibraryTrack } from "./import";
+import { mergeTracks, type LibraryTrack } from "./import";
+import { getStore, type AccountRow } from "./store";
 import { trackKey } from "./text";
 import type { PublicPerson } from "./types";
 
-// Le jeu ne lit jamais les CSV : seulement les JSON générés par `npm run normalize`.
+// Le jeu ne lit jamais les CSV : seulement les JSON générés par `npm run normalize`
+// (profils d'origine) et les titres déjà convertis à l'import (profils créés dans le jeu).
 const DATA = join(process.cwd(), "data");
+export const DEFAULT_AVATAR = "/avatars/default.svg";
 
 type PersonConfig = { id: string; name: string; avatar: string | null };
 
@@ -27,38 +30,64 @@ function readJsonFile<T>(path: string, fallback: T): T {
   }
 }
 
-export function getLibrary(personId: string): LibraryTrack[] {
+/** Personnes de data/persons.json. */
+export function builtinPersons(): PersonConfig[] {
+  return readJsonFile<PersonConfig[]>(join(DATA, "persons.json"), []);
+}
+
+/** Bibliothèque d'origine (data/generated), vide pour un profil créé dans le jeu. */
+export function builtinLibrary(personId: string): LibraryTrack[] {
   if (!/^[a-z0-9_-]+$/i.test(personId)) return [];
   return readJsonFile<LibraryTrack[]>(join(DATA, "generated", `${personId}.json`), []);
 }
 
-export function getPersons(): PublicPerson[] {
-  const config = readJsonFile<PersonConfig[]>(join(DATA, "persons.json"), []);
-  return config.map((p) => ({
-    id: p.id,
-    name: p.name,
-    avatar: p.avatar ?? "/avatars/default.svg",
-    libraryCount: getLibrary(p.id).length,
-  }));
+export function avatarUrl(account: AccountRow | undefined, fallback: string | null): string {
+  if (account?.avatar_type && account.avatar_version) return `/api/avatars/${account.id}?v=${account.avatar_version}`;
+  return fallback ?? DEFAULT_AVATAR;
 }
 
-export function getPerson(id: string): PublicPerson | undefined {
-  return getPersons().find((p) => p.id === id);
+export async function getPersons(): Promise<PublicPerson[]> {
+  const builtins = builtinPersons();
+  const accounts = await getStore().listAccounts();
+  const byId = new Map(accounts.map((a) => [a.id, a]));
+  const list: PublicPerson[] = builtins.map((p) => {
+    const account = byId.get(p.id);
+    return {
+      id: p.id,
+      name: p.name,
+      avatar: avatarUrl(account, p.avatar),
+      libraryCount: account?.library_count ?? builtinLibrary(p.id).length,
+      hasAccount: Boolean(account),
+    };
+  });
+  for (const a of accounts) {
+    if (builtins.some((b) => b.id === a.id)) continue;
+    list.push({ id: a.id, name: a.name, avatar: avatarUrl(a, null), libraryCount: a.library_count ?? 0, hasAccount: true });
+  }
+  return list;
 }
 
-const keyIndexCache = new Map<string, { lib: LibraryTrack[]; keys: Set<string> }>();
+/** Bibliothèque complète : exports d'origine + fichiers importés dans le jeu, sans doublons. */
+export async function getLibrary(personId: string): Promise<LibraryTrack[]> {
+  const files = await getStore().listLibraryFiles(personId);
+  const base = builtinLibrary(personId);
+  if (files.length === 0) return base;
+  return mergeTracks([base, ...files.map((f) => f.tracks)]).tracks;
+}
 
-/** Clés titre|artiste de la bibliothèque d'une personne (pour trouver les co-propriétaires). */
-export function libraryKeys(personId: string): Set<string> {
-  const lib = getLibrary(personId);
-  const hit = keyIndexCache.get(personId);
-  if (hit && hit.lib === lib) return hit.keys;
+/** Bibliothèques de plusieurs personnes, chargées une seule fois. */
+export async function getLibraries(personIds: string[]): Promise<Map<string, LibraryTrack[]>> {
+  const entries = await Promise.all(personIds.map(async (id) => [id, await getLibrary(id)] as const));
+  return new Map(entries);
+}
+
+/** Clés titre|artiste (+ ID Deezer, ISRC) d'une bibliothèque, pour trouver les co-propriétaires. */
+export function libraryKeys(lib: LibraryTrack[]): Set<string> {
   const keys = new Set<string>();
   for (const t of lib) {
     keys.add(trackKey(t.title, t.artist));
     if (t.deezerId) keys.add(`dz:${t.deezerId}`);
     if (t.isrc) keys.add(`isrc:${t.isrc}`);
   }
-  keyIndexCache.set(personId, { lib, keys });
   return keys;
 }

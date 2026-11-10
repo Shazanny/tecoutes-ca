@@ -7,6 +7,11 @@ export function tokenOf(req: Request): string | null {
   return req.headers.get("x-player-token");
 }
 
+/** Jeton de session du profil (page « Mon profil »). */
+export function accountTokenOf(req: Request): string | null {
+  return req.headers.get("x-account-token");
+}
+
 export async function bodyOf<T = Record<string, unknown>>(req: Request): Promise<T> {
   try {
     return (await req.json()) as T;

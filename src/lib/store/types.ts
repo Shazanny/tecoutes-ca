@@ -1,3 +1,4 @@
+import type { LibraryTrack } from "../import";
 import type { RoomStatus, Settings, TrackStatus } from "../types";
 
 export type PrepState = {
@@ -98,6 +99,39 @@ export type CacheRow = {
 
 export type RoomPatch = Partial<Omit<RoomRow, "id" | "code" | "created_at">>;
 
+/** Profil créé depuis le jeu (ou profil d'origine protégé par un mot de passe). */
+export type AccountRow = {
+  /** Identifiant de la personne (prénom simplifié), le même que dans les salons. */
+  id: string;
+  name: string;
+  /** scrypt, « sel:empreinte » en hexadécimal. */
+  password_hash: string;
+  /** Empreintes SHA-256 des jetons de session encore valides. */
+  session_hashes: string[];
+  /** Type MIME de la photo de profil, null sans photo. */
+  avatar_type: string | null;
+  /** Change à chaque nouvelle photo, pour que les navigateurs la rechargent. */
+  avatar_version: number | null;
+  /** Nombre de titres après fusion des imports, null sans import. */
+  library_count: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export type AccountPatch = Partial<Omit<AccountRow, "id" | "created_at">>;
+
+export type LibraryFileReport = { encoding: string; rows: number; kept: number; skipped: Record<string, number> };
+
+/** Fichier CSV importé depuis le jeu, déjà converti : le CSV lui-même n'est pas gardé. */
+export type LibraryFileRow = {
+  id: string;
+  account_id: string;
+  filename: string;
+  tracks: LibraryTrack[];
+  report: LibraryFileReport;
+  uploaded_at: string;
+};
+
 export interface Store {
   readonly kind: "local" | "supabase";
   createRoom(row: RoomRow): Promise<void>;
@@ -133,4 +167,20 @@ export interface Store {
 
   cacheGet(keys: string[]): Promise<Map<string, CacheRow>>;
   cachePut(rows: CacheRow[]): Promise<void>;
+
+  listAccounts(): Promise<AccountRow[]>;
+  getAccount(id: string): Promise<AccountRow | null>;
+  /** false si l'identifiant est déjà pris. */
+  insertAccount(row: AccountRow): Promise<boolean>;
+  updateAccount(id: string, patch: AccountPatch): Promise<void>;
+  /** Supprime aussi les fichiers importés et la photo. */
+  deleteAccount(id: string): Promise<void>;
+
+  listLibraryFiles(accountId: string): Promise<LibraryFileRow[]>;
+  saveLibraryFile(row: LibraryFileRow): Promise<void>;
+  deleteLibraryFile(accountId: string, id: string): Promise<void>;
+
+  getAvatar(accountId: string): Promise<Uint8Array | null>;
+  putAvatar(accountId: string, data: Uint8Array): Promise<void>;
+  deleteAvatar(accountId: string): Promise<void>;
 }

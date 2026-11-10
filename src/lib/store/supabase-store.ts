@@ -2,7 +2,7 @@
 // SUPABASE_SERVICE_ROLE_KEY sont définis. La clé service_role reste côté serveur.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { CacheRow, RoomPatch, Store } from "./types";
+import type { AccountRow, CacheRow, LibraryFileRow, RoomPatch, Store } from "./types";
 
 let client: SupabaseClient | null = null;
 
@@ -153,5 +153,46 @@ export const supabaseStore: Store = {
   },
   async cachePut(rows) {
     if (rows.length) check(await db().from("deezer_cache").upsert(rows));
+  },
+
+  async listAccounts() {
+    return many(await db().from("accounts").select("*").order("created_at")) as AccountRow[];
+  },
+  async getAccount(id) {
+    return check(await db().from("accounts").select("*").eq("id", id).maybeSingle()) as AccountRow | null;
+  },
+  async insertAccount(row) {
+    const res = await db().from("accounts").insert(row);
+    if (isUniqueViolation(res.error)) return false;
+    check(res);
+    return true;
+  },
+  async updateAccount(id, patch) {
+    check(await db().from("accounts").update({ ...patch, updated_at: nowIso() }).eq("id", id));
+  },
+  async deleteAccount(id) {
+    // Les fichiers importés et la photo partent avec (on delete cascade).
+    check(await db().from("accounts").delete().eq("id", id));
+  },
+
+  async listLibraryFiles(accountId) {
+    return many(await db().from("account_files").select("*").eq("account_id", accountId).order("uploaded_at")) as LibraryFileRow[];
+  },
+  async saveLibraryFile(row) {
+    check(await db().from("account_files").upsert(row));
+  },
+  async deleteLibraryFile(accountId, id) {
+    check(await db().from("account_files").delete().eq("account_id", accountId).eq("id", id));
+  },
+
+  async getAvatar(accountId) {
+    const row = check(await db().from("account_avatars").select("data").eq("account_id", accountId).maybeSingle()) as { data: string } | null;
+    return row ? new Uint8Array(Buffer.from(row.data, "base64")) : null;
+  },
+  async putAvatar(accountId, data) {
+    check(await db().from("account_avatars").upsert({ account_id: accountId, data: Buffer.from(data).toString("base64") }));
+  },
+  async deleteAvatar(accountId) {
+    check(await db().from("account_avatars").delete().eq("account_id", accountId));
   },
 };

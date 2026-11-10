@@ -105,6 +105,33 @@ create table if not exists deezer_cache (
   checked_at timestamptz not null default now()
 );
 
+-- Profils créés depuis le jeu. Les CSV sont convertis à l'import : seuls les titres sont gardés.
+create table if not exists accounts (
+  id text primary key,
+  name text not null,
+  password_hash text not null,
+  session_hashes text[] not null default '{}',
+  avatar_type text,
+  avatar_version bigint,
+  library_count int,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists account_files (
+  id uuid primary key,
+  account_id text not null references accounts(id) on delete cascade,
+  filename text not null,
+  tracks jsonb not null default '[]',
+  report jsonb not null default '{}',
+  uploaded_at timestamptz not null default now()
+);
+
+create table if not exists account_avatars (
+  account_id text primary key references accounts(id) on delete cascade,
+  data text not null
+);
+
 create table if not exists room_signals (
   code text primary key,
   version bigint not null default 0
@@ -115,6 +142,7 @@ create index if not exists tracks_room_idx on tracks(room_id);
 create index if not exists votes_room_idx on votes(room_id);
 create index if not exists picks_room_idx on picks(room_id);
 create index if not exists rooms_status_idx on rooms(status, updated_at);
+create index if not exists account_files_account_idx on account_files(account_id);
 
 alter table rooms enable row level security;
 alter table players enable row level security;
@@ -123,6 +151,9 @@ alter table tracks enable row level security;
 alter table votes enable row level security;
 alter table deezer_cache enable row level security;
 alter table room_signals enable row level security;
+alter table accounts enable row level security;
+alter table account_files enable row level security;
+alter table account_avatars enable row level security;
 
 drop policy if exists "lecture publique des signaux" on room_signals;
 create policy "lecture publique des signaux" on room_signals for select to anon, authenticated using (true);

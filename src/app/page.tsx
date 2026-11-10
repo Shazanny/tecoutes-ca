@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { ProfileLink } from "@/components/account/ProfileLink";
 import { Avatar, Logo } from "@/components/ui";
 import { api, getToken } from "@/lib/client";
 import type { OpenRoom, PublicPerson } from "@/lib/types";
@@ -28,7 +29,10 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-10">
       <motion.header initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.4 }} className="flex flex-col gap-2">
-        <Logo />
+        <div className="flex items-center justify-between gap-3">
+          <Logo />
+          <ProfileLink persons={persons} />
+        </div>
         <h1 className="text-3xl font-bold tracking-tight">À qui est ce morceau ?</h1>
         <p className="text-muted">
           Un extrait passe, tout le monde devine dans la bibliothèque de qui il se trouve. Des points pour les bonnes réponses, un classement à la fin.

@@ -44,3 +44,5 @@ next-env.d.ts
 # données générées / locales (recréées par npm run normalize et pendant les parties)
 /data/generated/
 /data/local-db/
+# profils créés depuis le jeu (mots de passe chiffrés, photos, titres importés)
+/data/accounts/

@@ -44,7 +44,26 @@ export type PublicPerson = {
   name: string;
   avatar: string;
   libraryCount: number;
+  /** Profil protégé par un mot de passe (créé depuis le jeu ou réclamé). */
+  hasAccount: boolean;
 };
+
+/** Mon profil, vu par moi seul : la liste des titres n'est jamais envoyée aux autres. */
+export type AccountView = {
+  id: string;
+  name: string;
+  avatar: string;
+  hasPhoto: boolean;
+  /** Profil d'origine (data/persons.json) : on ne peut ni le renommer ni le supprimer. */
+  builtin: boolean;
+  /** Titres venant des exports d'origine (data/players), avant les imports faits dans le jeu. */
+  builtinCount: number;
+  files: { id: string; filename: string; uploadedAt: string; rows: number; kept: number; skipped: Record<string, number> }[];
+  /** Bibliothèque complète après fusion et retrait des doublons. `source` : id du fichier, ou null pour l'origine. */
+  tracks: { title: string; artist: string; source: string | null }[];
+};
+
+export type ImportResult = { filename: string; ok: boolean; kept: number; rows: number; skipped: Record<string, number>; error?: string };
 
 export type PublicPlayer = {
   id: string;

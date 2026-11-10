@@ -2,12 +2,12 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
-import { getLibrary, getPersons, libraryKeys } from "./persons";
+import { getLibraries, getPersons, libraryKeys } from "./persons";
 import { scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, PREVIEW_MS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, PREVIEW_MS, TIMING, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -49,14 +49,14 @@ function openRound(room: RoomRow) {
   return { status: "voting" as const, starts_at: startsAt, vote_ends_at: seconds > 0 ? startsAt + seconds * 1000 : null };
 }
 
-function cleanPseudo(pseudo: unknown, personId: string): string {
-  const fallback = getPersons().find((p) => p.id === personId)?.name ?? "Joueur";
+function cleanPseudo(pseudo: unknown, personId: string, persons: PublicPerson[]): string {
+  const fallback = persons.find((p) => p.id === personId)?.name ?? "Joueur";
   const s = typeof pseudo === "string" ? pseudo.replace(/\s+/g, " ").trim().slice(0, 24) : "";
   return s || fallback;
 }
 
-function cleanPersonList(list: unknown): string[] {
-  const known = new Set(getPersons().map((p) => p.id));
+function cleanPersonList(list: unknown, persons: PublicPerson[]): string[] {
+  const known = new Set(persons.map((p) => p.id));
   const ids = Array.isArray(list) ? list.filter((x): x is string => typeof x === "string" && known.has(x)) : [];
   return [...new Set(ids)];
 }
@@ -102,7 +102,8 @@ export async function createRoom(body: {
   pseudo?: unknown;
   personId?: unknown;
 }) {
-  const present = cleanPersonList(body.presentPersons);
+  const persons = await getPersons();
+  const present = cleanPersonList(body.presentPersons, persons);
   if (present.length < 2) throw new GameError(400, "Choisis au moins deux personnes présentes.");
   const personId = String(body.personId ?? "");
   if (!present.includes(personId)) throw new GameError(400, "Choisis qui tu es parmi les personnes présentes.");
@@ -118,7 +119,7 @@ export async function createRoom(body: {
     id: randomUUID(),
     room_id: roomId,
     token: newToken(),
-    pseudo: cleanPseudo(body.pseudo, personId),
+    pseudo: cleanPseudo(body.pseudo, personId, persons),
     person_id: personId,
     ready: false,
     joined_at: nowIso(),
@@ -162,17 +163,18 @@ export async function joinRoom(code: string, body: { pseudo?: unknown; personId?
   if (room.status === "finished") throw new GameError(409, "Cette partie est terminée.");
   const personId = String(body.personId ?? "");
   if (!room.present_persons.includes(personId)) throw new GameError(400, "Cette personne n'est pas dans ce salon.");
+  const persons = await getPersons();
   const player: PlayerRow = {
     id: randomUUID(),
     room_id: room.id,
     token: newToken(),
-    pseudo: cleanPseudo(body.pseudo, personId),
+    pseudo: cleanPseudo(body.pseudo, personId, persons),
     person_id: personId,
     ready: false,
     joined_at: nowIso(),
   };
   const ok = await store().insertPlayer(player);
-  const name = getPersons().find((p) => p.id === personId)?.name ?? personId;
+  const name = persons.find((p) => p.id === personId)?.name ?? personId;
   if (!ok) throw new GameError(409, `${name} est déjà pris par un autre joueur.`);
   await store().updateRoom(room.id, {});
   return { token: player.token };
@@ -200,7 +202,7 @@ export async function updateLobby(
   const patch: Partial<RoomRow> = {};
   if (body.settings) patch.settings = cleanSettings(body.settings, settingsOf(room));
   if (body.presentPersons !== undefined) {
-    const present = cleanPersonList(body.presentPersons);
+    const present = cleanPersonList(body.presentPersons, await getPersons());
     const players = await store().listPlayers(room.id);
     const missing = players.find((p) => !present.includes(p.person_id));
     if (missing) throw new GameError(400, `${missing.pseudo} est déjà dans le salon : impossible de retirer sa personne.`);
@@ -261,8 +263,8 @@ export async function removePick(code: string, token: string | null, pickId: str
 // Tirage des morceaux
 
 /** Personnes qui peuvent fournir des morceaux : bibliothèque importée ou morceaux choisis à la main. */
-function contributors(room: RoomRow, picks: PickRow[]): string[] {
-  const libs = new Set(getPersons().filter((p) => p.libraryCount > 0).map((p) => p.id));
+function contributors(room: RoomRow, picks: PickRow[], persons: PublicPerson[]): string[] {
+  const libs = new Set(persons.filter((p) => p.libraryCount > 0).map((p) => p.id));
   const withPicks = new Set(picks.map((p) => p.person_id));
   return room.present_persons.filter((p) => libs.has(p) || withPicks.has(p));
 }
@@ -306,7 +308,7 @@ export async function startGame(code: string, token: string | null) {
   requireHost(room, me);
   requireStatus(room, "lobby");
   const picks = await store().listPicks(room.id);
-  if (contributors(room, picks).length === 0) {
+  if (contributors(room, picks, await getPersons()).length === 0) {
     throw new GameError(400, "Personne n'a de morceaux : importe des bibliothèques ou ajoute des morceaux à la main.");
   }
   await store().resetGame(room.id);
@@ -358,10 +360,17 @@ async function resolveWithCache(t: LibraryTrack): Promise<DeezerTrack | null> {
 }
 
 /** Toutes les personnes présentes qui possèdent ce morceau (bibliothèque ou choix manuels). */
-function findOwners(room: RoomRow, picks: PickRow[], keys: string[], deezerId: number, isrc?: string): string[] {
+function findOwners(
+  room: RoomRow,
+  picks: PickRow[],
+  keysByPerson: Map<string, Set<string>>,
+  keys: string[],
+  deezerId: number,
+  isrc?: string,
+): string[] {
   const owners = new Set<string>();
   for (const p of room.present_persons) {
-    const lib = libraryKeys(p);
+    const lib = keysByPerson.get(p) ?? new Set<string>();
     if (keys.some((k) => lib.has(k)) || lib.has(`dz:${deezerId}`) || (isrc && lib.has(`isrc:${isrc}`))) owners.add(p);
   }
   for (const pick of picks) {
@@ -391,7 +400,11 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const usedIds = new Set(tracks.map((t) => t.deezer_id));
   const found: Record<string, number> = {};
   for (const t of tracks) found[t.drawn_for] = (found[t.drawn_for] ?? 0) + 1;
-  const people = contributors(room, picks);
+  const persons = await getPersons();
+  const people = contributors(room, picks, persons);
+  // Bibliothèques chargées une fois par étape (exports d'origine + imports faits dans le jeu).
+  const libraries = await getLibraries(room.present_persons);
+  const keysByPerson = new Map([...libraries].map(([id, lib]) => [id, libraryKeys(lib)]));
   // Morceaux déjà joués dans les parties précédentes de ce salon : on les évite.
   const played = new Set(room.played ?? []);
   const relaxed = (prep.relaxed ??= []);
@@ -401,7 +414,7 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
     usedKeys.add(key);
-    const owners = new Set(findOwners(room, picks, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
+    const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
     const row: TrackRow = {
       id: randomUUID(),
@@ -442,9 +455,9 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   }
 
   // 2. Tirage dans les bibliothèques, une personne après l'autre.
-  const withLibrary = people.filter((p) => getLibrary(p).length > 0);
+  const withLibrary = people.filter((p) => (libraries.get(p)?.length ?? 0) > 0);
   const tryNext = async (personId: string) => {
-    const lib = getLibrary(personId);
+    const lib = libraries.get(personId) ?? [];
     // Graine propre à cette partie : « Rejouer » donne un nouveau tirage.
     const order = seededOrder(lib.length, `${prep.seed ?? room.id}:${personId}`);
     const allowReplays = relaxed.includes(personId);
@@ -483,7 +496,6 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const all = (await s.listTracks(room.id)).sort((a, b) => a.created_at.localeCompare(b.created_at));
   const byPerson = new Map<string, TrackRow[]>();
   for (const t of all) byPerson.set(t.drawn_for, [...(byPerson.get(t.drawn_for) ?? []), t]);
-  const persons = getPersons();
   const nameOf = (id: string) => persons.find((p) => p.id === id)?.name ?? id;
   const notes: string[] = [];
   const empty = people.filter((p) => !byPerson.get(p)?.length);
@@ -707,7 +719,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   const settings = settingsOf(room);
   const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
-  const persons = getPersons();
+  const persons = await getPersons();
   const presentPersons = room.present_persons
     .map((id) => persons.find((p) => p.id === id))
     .filter((p): p is NonNullable<typeof p> => Boolean(p));
@@ -715,7 +727,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   const pickCounts: Record<string, number> = {};
   for (const p of picks) pickCounts[p.person_id] = (pickCounts[p.person_id] ?? 0) + 1;
 
-  let candidates = contributors(room, picks);
+  let candidates = contributors(room, picks, persons);
   let round: RoomState["round"] = null;
   let recap: RoomState["recap"] = null;
   let prepView: RoomState["prep"] = null;

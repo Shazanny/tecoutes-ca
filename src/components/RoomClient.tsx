@@ -4,7 +4,7 @@ import { AnimatePresence, MotionConfig, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
-import { api, forgetToken, roomAction, saveToken, useRoomState } from "@/lib/client";
+import { api, forgetToken, getAccountSession, roomAction, saveToken, useRoomState } from "@/lib/client";
 import type { RoomState } from "@/lib/types";
 import { IdentityForm, identityPayload } from "./IdentityForm";
 import { Lobby } from "./Lobby";
@@ -110,7 +110,12 @@ function Shell({ code, right, children }: { code: string; right?: React.ReactNod
 }
 
 function JoinForm({ state, onJoined }: { state: RoomState; onJoined: () => void }) {
-  const [identity, setIdentity] = useState({ personId: "", pseudo: "", useName: true });
+  // Connecté à un profil présent dans ce salon : il est choisi d'avance.
+  const [identity, setIdentity] = useState(() => {
+    const me = getAccountSession();
+    const mine = me && state.presentPersons.some((p) => p.id === me.id) && !state.takenPersons.includes(me.id);
+    return { personId: mine ? me.id : "", pseudo: "", useName: true };
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const free = state.presentPersons.filter((p) => !state.takenPersons.includes(p.id));
