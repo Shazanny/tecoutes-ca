@@ -12,7 +12,8 @@
     "normalize": "tsx scripts/normalize.ts",
     "test:import": "tsx scripts/test-import.ts",
     "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
-    "lint": "eslint"
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
     "@number-flow/react": "^0.6.2",
