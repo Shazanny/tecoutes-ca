@@ -6,7 +6,7 @@
 
 ## Pourquoi
 
-<!-- Le problème réglé ou l'idée ajoutée. Lien vers l'issue s'il y en a une : « Ferme #12 ». -->
+<!-- Le problème réglé ou l'idée ajoutée. Lien vers l'issue s'il y en a une : « Closes #12 » (en anglais, sinon GitHub ne ferme pas l'issue). -->
 
 ## Comment tester
 
