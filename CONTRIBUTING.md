@@ -1,6 +1,11 @@
 # Contribuer
 
 Tout passe par une pull request : personne ne pousse directement sur `dev` ni sur `main`.
+GitHub ne l'empêche pas (protéger les branches d'un dépôt privé d'organisation demande un plan payant) :
+c'est une règle entre nous.
+
+Pour installer le projet (Node 22.12 ou plus récent, Git, accès au dépôt), voir « Installer le jeu »
+dans le README.
 
 > **Important : les PR des contributeurs vont obligatoirement vers `dev`.** `main` est la branche
 > par défaut du dépôt, mais elle ne reçoit que les fusions `dev` → `main` faites par les relecteurs.
@@ -59,11 +64,14 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
    La PR doit viser `dev`, pas `main` (proposée par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
    comment tester, et une liste à cocher.
 
-5. **Relecture** : l'autre personne est ajoutée automatiquement comme relecteur (`.github/CODEOWNERS`).
-   La CI (« Vérifications ») doit être verte.
+5. **Relecture** : les relecteurs sont ajoutés automatiquement (`.github/CODEOWNERS`). C'est un
+   projet entre amis : un relecteur peut fusionner sa propre PR sans attendre les autres, du moment
+   que la CI (« Vérifications ») est verte. Pour un gros changement, mieux vaut quand même prévenir.
+   Les PR des nouveaux membres, elles, sont toujours relues par un relecteur.
 
-6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR.
-   La branche est supprimée automatiquement.
+6. **Fusion** en « Squash and merge » : un seul commit par PR sur `dev`, avec le titre de la PR
+   (`gh pr merge --squash`). Pas de « Create a merge commit » vers `dev` : il est réservé à la mise
+   en production. La branche est supprimée automatiquement.
 
 7. **Mise en production** (relecteurs seulement) : quand `dev` est prête, ouvrir une PR `dev` → `main`
    (`gh pr create --base main --head dev --title "Version du …"`), la fusionner en
@@ -71,19 +79,19 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 
 ## Nouveaux membres : proposer une PR depuis un fork
 
-1. Sur GitHub, bouton **Fork** du dépôt `Shazanny/tecoutes-a-` (la copie reste privée).
+1. Sur GitHub, bouton **Fork** du dépôt `Shazanny/tecoutes-ca` (la copie reste privée).
 2. Cloner sa copie et la relier au dépôt d'origine :
 
    ```bash
-   gh repo clone <ton-pseudo>/tecoutes-a-
-   cd tecoutes-a-
+   gh repo clone <ton-pseudo>/tecoutes-ca
+   cd tecoutes-ca
    git switch -c feat/mon-idee origin/dev
    ```
 
 3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm run test:import`, `npm run build`),
    puis pousser sur sa copie : `git push -u origin feat/mon-idee`.
-4. Ouvrir la PR vers `Shazanny/tecoutes-a-`, branche `dev` :
-   `gh pr create --repo Shazanny/tecoutes-a- --base dev`.
+4. Ouvrir la PR vers `Shazanny/tecoutes-ca`, branche `dev` :
+   `gh pr create --repo Shazanny/tecoutes-ca --base dev`.
 5. Un relecteur la relit, demande des changements si besoin, puis la fusionne.
 
 ## Règles du projet
