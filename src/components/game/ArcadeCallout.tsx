@@ -14,10 +14,10 @@ const TONES: Record<CalloutTone, { fill: string; depth: string; glow: string }> 
   orange: { fill: "#fb923c", depth: "#c2410c", glow: "rgba(251, 146, 60, 0.55)" },
 };
 
-/** Après les barres de votes : le mot claque au centre de l'écran. */
-const SHOW_AT_MS = 1900;
-/** Temps à l'écran avant de laisser la place à la révélation. */
-const HOLD_MS = 2300;
+/** Juste après « Dans la bibliothèque de » : le mot claque au centre de l'écran. */
+export const CALLOUT_SHOW_AT_MS = 1500;
+/** Temps à l'écran avant de se poser en badge (les votes s'affichent ensuite). */
+export const CALLOUT_HOLD_MS = 2300;
 
 /** Relief façon borne d'arcade : contour noir, extrusion vers le bas, lueur. */
 function arcadeShadow(tone: CalloutTone) {
@@ -32,8 +32,8 @@ export function ArcadeCallout({ callout }: { callout: Callout }) {
   const [phase, setPhase] = useState<"wait" | "show" | "done">("wait");
 
   useEffect(() => {
-    const t1 = setTimeout(() => setPhase("show"), SHOW_AT_MS);
-    const t2 = setTimeout(() => setPhase("done"), SHOW_AT_MS + HOLD_MS);
+    const t1 = setTimeout(() => setPhase("show"), CALLOUT_SHOW_AT_MS);
+    const t2 = setTimeout(() => setPhase("done"), CALLOUT_SHOW_AT_MS + CALLOUT_HOLD_MS);
     return () => {
       clearTimeout(t1);
       clearTimeout(t2);
