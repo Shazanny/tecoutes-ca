@@ -180,7 +180,7 @@ Seul le PC qui lance le serveur est concerné.
   bonus de rapidité restant s'affiche en direct. À la révélation, chacun voit le détail de ses
   points et qui a été le plus rapide.
 - **Une partie en manches**, comme un quiz :
-  1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1.
+  1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1, GO! en style arcade (une couleur par étape).
   2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
      Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tout le monde a voté.
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail

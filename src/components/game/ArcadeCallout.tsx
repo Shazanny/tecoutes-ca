@@ -4,8 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useEffect, useState } from "react";
 import type { Callout, CalloutTone } from "@/lib/callouts";
 
-/** Couleur du mot, de son relief et de la lueur, par ton. */
-const TONES: Record<CalloutTone, { fill: string; depth: string; glow: string }> = {
+/** Couleur du mot, de son relief et de la lueur, par ton (aussi pour le compte à rebours). */
+export const TONES: Record<CalloutTone, { fill: string; depth: string; glow: string }> = {
   gold: { fill: "#facc15", depth: "#a16207", glow: "rgba(250, 204, 21, 0.55)" },
   green: { fill: "#4ade80", depth: "#15803d", glow: "rgba(74, 222, 128, 0.5)" },
   red: { fill: "#f87171", depth: "#991b1b", glow: "rgba(248, 113, 113, 0.55)" },
@@ -20,7 +20,7 @@ export const CALLOUT_SHOW_AT_MS = 1200;
 export const CALLOUT_HOLD_MS = 1400;
 
 /** Relief façon borne d'arcade : contour noir, extrusion vers le bas, lueur. */
-function arcadeShadow(tone: CalloutTone) {
+export function arcadeShadow(tone: CalloutTone) {
   const { depth, glow } = TONES[tone];
   const extrusion = [1, 2, 3, 4, 5, 6].map((y) => `0 ${y}px 0 ${depth}`).join(", ");
   return `${extrusion}, 0 8px 0 #000, 0 12px 24px rgba(0, 0, 0, 0.6), 0 0 48px ${glow}`;
