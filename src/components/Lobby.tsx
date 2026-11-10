@@ -1,10 +1,10 @@
 "use client";
 
-import { Check, Crown, X } from "lucide-react";
+import { Check, Crown, UserMinus, UserPlus, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api, roomAction } from "@/lib/client";
-import type { RoomState, Settings } from "@/lib/types";
+import type { PublicPerson, RoomState, Settings } from "@/lib/types";
 import { PicksEditor } from "./PicksEditor";
 import { SettingsForm } from "./SettingsForm";
 import { Avatar, ErrorText, PlayerName } from "./ui";
@@ -35,6 +35,18 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
     } finally {
       setBusy(false);
     }
+  };
+
+  // Personnes présentes : l'hôte peut en ajouter ou retirer tant que la partie n'a pas commencé.
+  const presentIds = state.presentPersons.map((p) => p.id);
+  const [adding, setAdding] = useState(false);
+  const [allPersons, setAllPersons] = useState<PublicPerson[] | null>(null);
+  const absent = (allPersons ?? []).filter((p) => !presentIds.includes(p.id));
+  const setPresence = (ids: string[]) => run(() => roomAction(state.code, "lobby", { presentPersons: ids }));
+  const openAdding = () => {
+    setAdding(true);
+    // Liste relue à chaque ouverture : un profil vient peut-être d'être créé.
+    api<PublicPerson[]>("/api/persons").then(setAllPersons, (e: Error) => setError(e.message));
   };
 
   const ready = async () => {
@@ -103,10 +115,73 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
                       <X size={16} />
                     </button>
                   )}
+                  {me.isHost && !player && (
+                    <button
+                      className="text-muted hover:text-accent disabled:opacity-30 disabled:hover:text-muted"
+                      title={presentIds.length <= 2 ? "Il faut au moins deux personnes" : `${person.name} n'est pas là : retirer de la partie`}
+                      aria-label={`Retirer ${person.name} de la partie`}
+                      disabled={busy || presentIds.length <= 2}
+                      onClick={() => setPresence(presentIds.filter((id) => id !== person.id))}
+                    >
+                      <UserMinus size={16} />
+                    </button>
+                  )}
                 </motion.li>
               );
             })}
           </ul>
+          {me.isHost && (
+            <AnimatePresence initial={false} mode="wait">
+              {adding ? (
+                <motion.div
+                  key="adding"
+                  initial={{ opacity: 0, height: 0 }}
+                  animate={{ opacity: 1, height: "auto" }}
+                  exit={{ opacity: 0, height: 0 }}
+                  className="space-y-2 overflow-hidden rounded-lg border border-line bg-surface-2 p-3"
+                >
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm font-semibold">Ajouter à la partie</p>
+                    <button className="text-muted hover:text-text" aria-label="Fermer" onClick={() => setAdding(false)}>
+                      <X size={16} />
+                    </button>
+                  </div>
+                  {!allPersons && <p className="text-sm text-muted">Chargement…</p>}
+                  {allPersons && absent.length === 0 && <p className="text-sm text-muted">Tout le monde est déjà dans le salon.</p>}
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {absent.map((p) => (
+                      <motion.button
+                        key={p.id}
+                        layout
+                        initial={{ opacity: 0, scale: 0.9 }}
+                        animate={{ opacity: 1, scale: 1 }}
+                        disabled={busy}
+                        onClick={() => setPresence([...presentIds, p.id])}
+                        className="flex items-center gap-2 rounded-lg border border-line bg-surface p-2 text-left hover:border-muted"
+                      >
+                        <Avatar person={p} size={32} />
+                        <span className="min-w-0">
+                          <span className="block truncate text-sm font-semibold">{p.name}</span>
+                          <span className="block text-xs text-muted">{p.libraryCount > 0 ? `${p.libraryCount} titres` : "pas de bibliothèque"}</span>
+                        </span>
+                      </motion.button>
+                    ))}
+                  </div>
+                </motion.div>
+              ) : (
+                <motion.button
+                  key="add"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="flex items-center gap-1.5 text-sm text-muted hover:text-text"
+                  onClick={openAdding}
+                >
+                  <UserPlus size={16} /> Ajouter quelqu&apos;un
+                </motion.button>
+              )}
+            </AnimatePresence>
+          )}
           {state.presentPersons.some((p) => p.libraryCount === 0 && !(state.pickCounts[p.id] > 0)) && (
             <p className="text-xs text-muted">
               Les personnes sans bibliothèque peuvent choisir leurs morceaux à la main une fois connectées.
