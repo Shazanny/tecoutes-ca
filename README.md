@@ -336,6 +336,8 @@ Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des 
 contributeurs vont **obligatoirement vers `dev`**. `main` (branche par défaut) est la version stable :
 seuls les relecteurs (Lenny, Hamza, Shaleena) y fusionnent `dev` quand c'est prêt.
 Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
+Les pistes pour la suite (CI, livraison, code, tests, données) sont dans
+[docs/RECOMMANDATIONS.md](docs/RECOMMANDATIONS.md).
 
 ## Confidentialité
 
