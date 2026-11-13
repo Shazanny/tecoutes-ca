@@ -3,7 +3,9 @@
 
 import type { PublicPerson, PublicPlayer } from "@/lib/types";
 
-export function Avatar({ person, size = 48, dim = false }: { person?: PublicPerson; size?: number; dim?: boolean }) {
+export function Avatar({ person, size = 48, dim = false }: { person?: Pick<PublicPerson, "avatar" | "name" | "color">; size?: number; dim?: boolean }) {
+  // Contour à la couleur choisie dans le profil : plus épais sur les grandes photos.
+  const ring = person?.color ? Math.max(2, Math.round(size / 22)) : 0;
   return (
     <img
       src={person?.avatar ?? "/avatars/default.svg"}
@@ -11,7 +13,11 @@ export function Avatar({ person, size = 48, dim = false }: { person?: PublicPers
       width={size}
       height={size}
       className={`shrink-0 rounded-full border border-line bg-surface-2 object-cover ${dim ? "opacity-40 grayscale" : ""}`}
-      style={{ width: size, height: size }}
+      style={{
+        width: size,
+        height: size,
+        ...(ring ? { borderColor: person!.color!, borderWidth: ring } : {}),
+      }}
       onError={(e) => {
         e.currentTarget.src = "/avatars/default.svg";
       }}

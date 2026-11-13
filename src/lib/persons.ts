@@ -75,11 +75,21 @@ export async function getPersons(): Promise<PublicPerson[]> {
       avatar: avatarUrl(account, p.avatar),
       libraryCount: account?.library_count ?? builtinLibrary(p.id).length,
       hasAccount: Boolean(account),
+      color: account?.color ?? null,
+      tagline: account?.tagline ?? null,
     };
   });
   for (const a of accounts) {
     if (builtins.some((b) => b.id === a.id)) continue;
-    list.push({ id: a.id, name: a.name, avatar: avatarUrl(a, null), libraryCount: a.library_count ?? 0, hasAccount: true });
+    list.push({
+      id: a.id,
+      name: a.name,
+      avatar: avatarUrl(a, null),
+      libraryCount: a.library_count ?? 0,
+      hasAccount: true,
+      color: a.color ?? null,
+      tagline: a.tagline ?? null,
+    });
   }
   return list;
 }

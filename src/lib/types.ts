@@ -75,6 +75,10 @@ export type PublicPerson = {
   libraryCount: number;
   /** Profil protégé par un mot de passe (créé depuis le jeu ou réclamé). */
   hasAccount: boolean;
+  /** Couleur du contour de la photo, choisie dans le profil (null : contour neutre). */
+  color: string | null;
+  /** Phrase d'accroche du profil. */
+  tagline: string | null;
 };
 
 /** Mon profil, vu par moi seul : la liste des titres n'est jamais envoyée aux autres. */
@@ -83,6 +87,8 @@ export type AccountView = {
   name: string;
   avatar: string;
   hasPhoto: boolean;
+  color: string | null;
+  tagline: string | null;
   /** Profil d'origine (data/persons.json) : on ne peut ni le renommer ni le supprimer. */
   builtin: boolean;
   /** Titres venant des exports d'origine (data/players), avant les imports faits dans le jeu. */

@@ -155,6 +155,10 @@ export type AccountRow = {
   avatar_type: string | null;
   /** Change à chaque nouvelle photo, pour que les navigateurs la rechargent. */
   avatar_version: number | null;
+  /** Couleur du contour de la photo (palette de profile-style.ts), absente sans personnalisation. */
+  color?: string | null;
+  /** Phrase d'accroche, une ligne de 60 caractères maximum. */
+  tagline?: string | null;
   /** Nombre de titres après fusion des imports, null sans import. */
   library_count: number | null;
   /** Taille de la bibliothèque d'origine lors de ce calcul : si elle change, le nombre est recalculé. */

@@ -361,6 +361,9 @@ profil** en haut de l'accueil.
 
 - **Création** : un prénom et un mot de passe, pas d'e-mail. Le profil apparaît tout de suite dans
   la liste des personnes quand on crée un salon.
+- **Mon style** : une couleur de contour pour sa photo (9 au choix), visible partout dans le jeu,
+  et une phrase d'accroche de 60 caractères, affichée sous le pseudo dans le salon.
+  Avec Supabase : relancer `supabase/schema.sql` (colonnes `accounts.color` et `accounts.tagline`).
 - **Profils d'origine** (ceux de `data/persons.json`) : « J'ai déjà un profil », puis choisir un mot
   de passe à la première connexion. Tant que personne ne l'a fait, n'importe qui peut le réclamer.
 - **Musiques** : **Ajouter des musiques** (ou glisser des fichiers) avec un ou plusieurs exports CSV,

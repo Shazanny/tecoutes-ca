@@ -5,6 +5,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/client";
 import { fold } from "@/lib/text";
+import { ProfileStyle } from "./ProfileStyle";
 import type { AccountView, ImportResult } from "@/lib/types";
 import { ErrorText } from "../ui";
 import { StatsPanel } from "./StatsPanel";
@@ -117,7 +118,14 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
           disabled={busy}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- photo servie par l'API, déjà réduite */}
-          <img src={me.avatar} alt={`Photo de ${me.name}`} width={112} height={112} className="h-28 w-28 rounded-full border border-line bg-surface-2 object-cover" />
+          <img
+            src={me.avatar}
+            alt={`Photo de ${me.name}`}
+            width={112}
+            height={112}
+            className="h-28 w-28 rounded-full border border-line bg-surface-2 object-cover"
+            style={me.color ? { borderColor: me.color, borderWidth: 5 } : undefined}
+          />
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
             <Camera size={26} />
           </span>
@@ -152,6 +160,7 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
               )}
             </h1>
           )}
+          {me.tagline && <p className="text-sm italic text-muted">« {me.tagline} »</p>}
           <p className="text-sm text-muted">
             {me.tracks.length} titre{me.tracks.length > 1 ? "s" : ""} dans ta bibliothèque
           </p>
@@ -177,6 +186,7 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
           </div>
         </div>
       </div>
+      <ProfileStyle me={me} onChange={onChange} />
       <ErrorText>{error}</ErrorText>
     </section>
   );
