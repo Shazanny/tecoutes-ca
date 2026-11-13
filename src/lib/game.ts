@@ -4,7 +4,7 @@ import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from ".
 import type { LibraryTrack } from "./import";
 import { COVER_SIZES, coverStage, hasCover } from "./cover-blur";
 import { tinyCover } from "./cover-fetch";
-import { lyricsExcerpt } from "./lyrics";
+import { hasLyrics, lyricsExcerpt } from "./lyrics";
 import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
 import { seededOrder } from "./random";
@@ -468,14 +468,23 @@ export async function prepareStep(code: string, token: string | null): Promise<{
 
   // Mode difficile : un morceau sans paroles (instrumental, OST, trop rare pour LRCLIB) n'entre pas
   // dans la partie ; on en tire un autre chez la même personne, comme pour un morceau introuvable.
+  // Si LRCLIB ne répond pas, on ne peut pas savoir : on arrête de vérifier pour cette partie et on
+  // garde les morceaux (l'extrait passera pendant le vote), plutôt que de tout écarter.
   const lyricsOnly = settingsOf(room).mode === "lyrics";
   // Mode pochette : un album sans pochette n'a rien à montrer, on en tire un autre.
   const coverOnly = settingsOf(room).mode === "cover";
-  const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
+  const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string, fromPick = false) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
     usedKeys.add(key);
-    if (lyricsOnly && !(await lyricsExcerpt({ deezer_id: dz.id, title: dz.title, artist: dz.artist }))) return;
+    if (lyricsOnly && !prep.lyricsDown) {
+      const ok = await hasLyrics({ deezer_id: dz.id, title: dz.title, artist: dz.artist });
+      if (ok === null) prep.lyricsDown = true;
+      else if (!ok) {
+        if (fromPick) (prep.noLyricsPicks ??= []).push(`${dz.title} (${persons.find((p) => p.id === personId)?.name ?? personId})`);
+        return;
+      }
+    }
     if (coverOnly && !hasCover(dz.cover)) return;
     const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
@@ -512,6 +521,8 @@ export async function prepareStep(code: string, token: string | null): Promise<{
         pick.person_id,
         { id: pick.deezer_id, title: pick.title, artist: pick.artist, album: pick.album, cover: pick.cover, preview: "" },
         trackKey(pick.title, pick.artist),
+        undefined,
+        true,
       );
     }
     prep.picksImported = true;
@@ -564,10 +575,18 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const notes: string[] = [];
   const empty = people.filter((p) => !byPerson.get(p)?.length);
   if (empty.length) {
-    notes.push(`${empty.map(nameOf).join(", ")} : aucun morceau trouvable sur Deezer, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
+    const what = lyricsOnly && !prep.lyricsDown ? "aucun morceau avec paroles" : "aucun morceau trouvable sur Deezer";
+    notes.push(`${empty.map(nameOf).join(", ")} : ${what}, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
+  }
+  if (prep.noLyricsPicks?.length) {
+    notes.push(`Sans paroles, ${prep.noLyricsPicks.length > 1 ? "écartés" : "écarté"} du mode difficile : ${prep.noLyricsPicks.join(", ")}.`);
+  }
+  if (prep.lyricsDown) {
+    notes.push("Les paroles (LRCLIB) ne répondent pas : certains morceaux passeront avec le son pendant le vote.");
   }
   if (byPerson.size === 0) {
-    await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: ["Aucun morceau trouvé sur Deezer."] });
+    const why = lyricsOnly && !prep.lyricsDown ? "Aucun morceau avec paroles trouvé : essaie en mode classique." : "Aucun morceau trouvé sur Deezer.";
+    await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: [why] });
     return { done: true };
   }
   // Chacun a jusqu'à `target` morceaux. Quelqu'un qui en a moins joue avec ceux qu'il a,

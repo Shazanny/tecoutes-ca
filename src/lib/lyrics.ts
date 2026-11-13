@@ -33,7 +33,11 @@ const usable = (r: LrcRecord | null | undefined): r is LrcRecord & { plainLyrics
 /** Texte brut des paroles : correspondance exacte, puis recherche vérifiée (titre ET artiste). */
 async function findLyrics(title: string, artist: string): Promise<string | null> {
   // Tests du moteur et simulation hors ligne : paroles inventées du catalogue fictif, sans réseau.
-  if (process.env.QE_FAUX_DEEZER) return fakeLyrics(title, artist);
+  if (process.env.QE_FAUX_DEEZER) {
+    // QE_FAUX_LRCLIB=panne : LRCLIB injoignable (tests du moteur).
+    if (process.env.QE_FAUX_LRCLIB === "panne") throw new Error("LRCLIB injoignable (simulé)");
+    return fakeLyrics(title, artist);
+  }
   const track_name = stripTitleNoise(title);
   const artist_name = primaryArtist(artist);
   const exact = await lrclib<LrcRecord>("get", { track_name, artist_name });
@@ -46,22 +50,34 @@ async function findLyrics(title: string, artist: string): Promise<string | null>
 // Extraits déjà calculés, par morceau. Une promesse par morceau : deux PC qui demandent en même
 // temps ne déclenchent qu'une recherche. Ce n'est pas un état de partie (juste un cache), et
 // l'extrait est le même partout (graine = ID Deezer), donc rien ne casse si le cache est vide.
-const g = globalThis as unknown as { __qeLyrics?: Map<number, Promise<LyricPart[][] | null>> };
+// `failed` : LRCLIB injoignable (rien n'est gardé en cache, on réessaiera).
+type Lookup = { excerpt: LyricPart[][] | null; failed: boolean };
+const g = globalThis as unknown as { __qeLyrics?: Map<number, Promise<Lookup>> };
 const MAX_CACHED = 500;
 
-export function lyricsExcerpt(track: { deezer_id: number; title: string; artist: string }): Promise<LyricPart[][] | null> {
+function lookup(track: { deezer_id: number; title: string; artist: string }): Promise<Lookup> {
   const cache = (g.__qeLyrics ??= new Map());
   const hit = cache.get(track.deezer_id);
   if (hit) return hit;
   const promise = findLyrics(track.title, track.artist).then(
-    (plain) => (plain ? buildExcerpt(plain, track.title, track.artist, String(track.deezer_id)) : null),
-    () => {
-      // LRCLIB injoignable : pas de paroles cette fois (le son prend le relais), on réessaiera.
+    (plain): Lookup => ({ excerpt: plain ? buildExcerpt(plain, track.title, track.artist, String(track.deezer_id)) : null, failed: false }),
+    (): Lookup => {
       cache.delete(track.deezer_id);
-      return null;
+      return { excerpt: null, failed: true };
     },
   );
   cache.set(track.deezer_id, promise);
   if (cache.size > MAX_CACHED) cache.delete(cache.keys().next().value!);
   return promise;
+}
+
+/** Extrait des paroles, null sans paroles ou si LRCLIB ne répond pas (le son prend alors le relais). */
+export async function lyricsExcerpt(track: { deezer_id: number; title: string; artist: string }): Promise<LyricPart[][] | null> {
+  return (await lookup(track)).excerpt;
+}
+
+/** Le morceau a-t-il des paroles ? null : impossible de savoir, LRCLIB ne répond pas. */
+export async function hasLyrics(track: { deezer_id: number; title: string; artist: string }): Promise<boolean | null> {
+  const r = await lookup(track);
+  return r.failed ? null : r.excerpt !== null;
 }

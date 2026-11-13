@@ -71,7 +71,10 @@ async function currentTrack(code: string, trackId: string) {
   return track;
 }
 
-async function newGame(settings: Record<string, unknown> = {}) {
+async function newGame(
+  settings: Record<string, unknown> = {},
+  beforeStart?: (code: string, tokens: Record<keyof typeof PEOPLE, string>) => Promise<void>,
+) {
   const host = await game.createRoom({
     presentPersons: Object.keys(PEOPLE),
     personId: "ana",
@@ -82,6 +85,7 @@ async function newGame(settings: Record<string, unknown> = {}) {
   const cy = await game.joinRoom(host.code, { personId: "cy" });
   const tokens = { ana: host.token, bob: bob.token, cy: cy.token };
   for (const t of Object.values(tokens)) await game.setReady(host.code, t, true);
+  await beforeStart?.(host.code, tokens);
   await game.startGame(host.code, host.token);
   for (let i = 0; i < 20 && !(await game.prepareStep(host.code, host.token)).done; i++);
   return { code: host.code, tokens };
@@ -102,6 +106,32 @@ describe("moteur de partie", () => {
     const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
     assert.equal(drawn.length, 12);
     for (const t of drawn) assert.ok(fakeHasLyrics(t.deezer_id), `${t.title} n'a pas de paroles`);
+  });
+
+  test("mode difficile : un morceau choisi à la main sans paroles est écarté, et c'est dit", async () => {
+    const { fakeCatalog, fakeHasLyrics } = await import("../src/lib/fake-deezer");
+    const pick = fakeCatalog().find((t) => !fakeHasLyrics(t.id) && !ownerOf.has(t.id))!;
+    const { code, tokens } = await newGame({ mode: "lyrics" }, async (c, t) => {
+      await game.addPick(c, t.bob, pick.id);
+    });
+    assert.ok(!(await roomTracks(code)).some((t) => t.deezer_id === pick.id && t.position !== null));
+    const s = await game.getState(code, tokens.ana);
+    assert.ok(s.notes.some((n) => n.includes("Sans paroles") && n.includes(pick.title)), s.notes.join(" | "));
+  });
+
+  test("mode difficile : LRCLIB en panne, on garde les morceaux au lieu de tout écarter", async () => {
+    (globalThis as { __qeLyrics?: Map<number, unknown> }).__qeLyrics?.clear();
+    process.env.QE_FAUX_LRCLIB = "panne";
+    try {
+      const { code, tokens } = await newGame({ mode: "lyrics", tracksPerPerson: 4 });
+      const s = await game.getState(code, tokens.ana);
+      assert.equal(s.status, "playing");
+      assert.equal((await roomTracks(code)).filter((t) => t.position !== null).length, 12);
+      assert.ok(s.notes.some((n) => n.includes("LRCLIB")), s.notes.join(" | "));
+    } finally {
+      delete process.env.QE_FAUX_LRCLIB;
+      (globalThis as { __qeLyrics?: Map<number, unknown> }).__qeLyrics?.clear();
+    }
   });
 
   test("tirage : même nombre de morceaux pour chacun, jamais deux fois la même personne de suite", async () => {

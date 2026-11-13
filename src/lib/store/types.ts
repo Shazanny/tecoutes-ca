@@ -12,6 +12,10 @@ export type PrepState = {
   relaxed?: string[];
   exhausted: string[];
   picksImported: boolean;
+  /** Mode difficile : LRCLIB n'a pas répondu, on a arrêté de vérifier les paroles pour cette partie. */
+  lyricsDown?: boolean;
+  /** Mode difficile : morceaux choisis à la main écartés faute de paroles (« titre (personne) »). */
+  noLyricsPicks?: string[];
 };
 
 export type RoomRow = {
