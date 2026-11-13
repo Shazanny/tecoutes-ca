@@ -1,6 +1,7 @@
 // Mode difficile : choisir quelques lignes de paroles et cacher le titre et l'artiste.
 // Sans dépendance serveur : testé dans lyrics-excerpt.test.ts.
 
+import { seededPick } from "./random";
 import { fold, primaryArtist, stripTitleNoise } from "./text";
 import type { LyricPart } from "./types";
 
@@ -16,12 +17,6 @@ export function lyricLines(plain: string): string[] {
     .filter((l) => l.length > 0 && !/^\[[^\]]*\]$/.test(l) && !/^\(?x\d+\)?$/i.test(l));
 }
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 /**
  * Extrait de quelques lignes consécutives, toujours le même pour une même graine (tous les PC voient
  * le même). On évite le tout début (souvent une intro parlée) et on raccourcit si les lignes sont longues.
@@ -34,7 +29,7 @@ export function pickExcerpt(lines: string[], seed: string, size = EXCERPT_LINES,
   // Une fenêtre où toutes les lignes sont identiques (« na na na ») n'apprend rien : on la saute.
   const varied = starts.filter((s) => new Set(lines.slice(s, s + size).map(fold)).size > 1);
   const pool = varied.length ? varied : starts;
-  const start = pool[hash(seed) % pool.length];
+  const start = seededPick(pool, seed);
   return trimToChars(lines.slice(start, start + size), maxChars);
 }
 
