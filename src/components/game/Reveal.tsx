@@ -23,6 +23,7 @@ export function Reveal({
   now,
   onNext,
   lyrics = "off",
+  coverMode = false,
 }: {
   state: RoomState;
   round: RoundView;
@@ -30,6 +31,8 @@ export function Reveal({
   onNext?: () => void;
   /** Mode difficile : l'extrait des paroles, avec les mots cachés enfin visibles. */
   lyrics?: LyricsState;
+  /** Mode pochette : la pochette, en grand, se défloute. */
+  coverMode?: boolean;
 }) {
   const r = round.reveal!;
   const me = state.me!;
@@ -73,14 +76,26 @@ export function Reveal({
   return (
     <div className="space-y-7">
       <div className="flex flex-col items-center gap-5 text-center sm:flex-row sm:text-left">
-        <motion.div
-          initial={{ rotateY: 90, opacity: 0 }}
-          animate={{ rotateY: 0, opacity: 1 }}
-          transition={{ duration: 0.6, ease: "easeOut" }}
-          style={{ perspective: 800 }}
-        >
-          <Cover src={r.cover} size={150} />
-        </motion.div>
+        {coverMode ? (
+          // Mode pochette : celle qu'on devinait floue, en grand, qui devient nette.
+          <motion.div
+            className="overflow-hidden rounded-lg"
+            initial={{ filter: "blur(18px)", scale: 1.08 }}
+            animate={{ filter: "blur(0px)", scale: 1 }}
+            transition={{ duration: 1.6, ease: "easeOut" }}
+          >
+            <Cover src={r.cover} size={200} />
+          </motion.div>
+        ) : (
+          <motion.div
+            initial={{ rotateY: 90, opacity: 0 }}
+            animate={{ rotateY: 0, opacity: 1 }}
+            transition={{ duration: 0.6, ease: "easeOut" }}
+            style={{ perspective: 800 }}
+          >
+            <Cover src={r.cover} size={150} />
+          </motion.div>
+        )}
         <div className="min-w-0 space-y-1">
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.3 }} className="text-xs uppercase tracking-widest text-muted">
             C&apos;était

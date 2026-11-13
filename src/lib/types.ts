@@ -7,8 +7,9 @@ export type AudioMode = "all" | "host";
 /**
  * "audio" : l'extrait passe pendant le vote (classique).
  * "lyrics" : mode difficile, quelques lignes de paroles à la place du son ; l'extrait passe à la révélation.
+ * "cover" : la pochette de l'album, floutée, qui se précise pendant le vote ; l'extrait passe à la révélation.
  */
-export type GameMode = "audio" | "lyrics";
+export type GameMode = "audio" | "lyrics" | "cover";
 
 export type Settings = {
   /** Nombre de morceaux tirés par personne présente. */
@@ -23,7 +24,7 @@ export type Settings = {
   voteSeconds: number;
   /** Enchaîner tout seul révélation → classement → manche suivante. */
   autoAdvance: boolean;
-  /** Classique (extrait audio) ou difficile (paroles). */
+  /** Classique (extrait audio), difficile (paroles) ou pochette floue. */
   mode: GameMode;
 };
 

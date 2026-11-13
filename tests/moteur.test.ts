@@ -126,6 +126,34 @@ describe("moteur de partie", () => {
     assert.equal(s.round!.reveal, undefined);
   });
 
+  test("mode pochette : floue et sans son pendant le vote, nette et avec le son à la révélation", async () => {
+    const { code, tokens } = await newGame({ mode: "cover" });
+    const s = await toVoting(code, tokens.ana);
+    const track = await currentTrack(code, s.round!.trackId);
+    // Pas de son pendant le vote.
+    const before = await game.previewFor(code, tokens.ana);
+    assert.equal(before.url, null);
+    assert.equal(before.later, true);
+    // Une vignette à l'étape 0 : une case de couleur, sans les initiales de l'artiste.
+    const tiny = await game.blurredCoverFor(code, tokens.bob);
+    assert.equal(tiny.stage, 0);
+    assert.doesNotMatch(new TextDecoder().decode(tiny.data), /<text|initial/i);
+    // La vraie pochette n'est pas dans l'état envoyé aux navigateurs avant la révélation.
+    assert.ok(!JSON.stringify(await game.getState(code, tokens.bob)).includes(track.cover!));
+    // Au tiers du chrono, la vignette passe à l'étape 1 (c'est le serveur qui décide).
+    advance(11_000);
+    for (const t of Object.values(tokens)) await game.getState(code, t); // tout le monde est toujours là
+    assert.equal((await game.blurredCoverFor(code, tokens.bob)).stage, 1);
+    // Tout le monde vote : la révélation donne la pochette et le son part.
+    for (const t of Object.values(tokens)) await game.vote(code, t, { trackId: s.round!.trackId, personId: track.owners[0] });
+    const after = await game.getState(code, tokens.ana);
+    assert.equal(after.round!.status, "revealed");
+    assert.equal(after.round!.reveal!.cover, track.cover);
+    const sound = await game.previewFor(code, tokens.ana);
+    assert.ok(sound.url);
+    assert.equal(sound.later, false);
+  });
+
   test("on ne vote pas avant le début de l'extrait", async () => {
     const { code, tokens } = await newGame();
     const s = await game.getState(code, tokens.ana);

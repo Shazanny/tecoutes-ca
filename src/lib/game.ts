@@ -2,6 +2,8 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
+import { COVER_SIZES, coverStage, hasCover } from "./cover-blur";
+import { tinyCover } from "./cover-fetch";
 import { lyricsExcerpt } from "./lyrics";
 import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
@@ -69,7 +71,7 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
       ? Number(input?.voteSeconds)
       : base.voteSeconds,
     autoAdvance: typeof input?.autoAdvance === "boolean" ? input.autoAdvance : base.autoAdvance,
-    mode: input?.mode === "lyrics" || input?.mode === "audio" ? input.mode : base.mode,
+    mode: input?.mode === "lyrics" || input?.mode === "audio" || input?.mode === "cover" ? input.mode : base.mode,
   };
 }
 
@@ -467,11 +469,14 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   // Mode difficile : un morceau sans paroles (instrumental, OST, trop rare pour LRCLIB) n'entre pas
   // dans la partie ; on en tire un autre chez la même personne, comme pour un morceau introuvable.
   const lyricsOnly = settingsOf(room).mode === "lyrics";
+  // Mode pochette : un album sans pochette n'a rien à montrer, on en tire un autre.
+  const coverOnly = settingsOf(room).mode === "cover";
   const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
     usedKeys.add(key);
     if (lyricsOnly && !(await lyricsExcerpt({ deezer_id: dz.id, title: dz.title, artist: dz.artist }))) return;
+    if (coverOnly && !hasCover(dz.cover)) return;
     const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
     const row: TrackRow = {
@@ -897,8 +902,31 @@ export async function previewFor(code: string, token: string | null) {
       return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
     }
   }
+  if (settingsOf(room).mode === "cover") {
+    // Mode pochette : pas de son pendant le vote, il part à la révélation sur tous les PC.
+    if (track.status === "voting" || track.status === "pending") return { trackId: track.id, url: null, startsAt: null, later: true };
+    const fresh = await getTrack(track.deezer_id);
+    return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
+  }
   const fresh = await getTrack(track.deezer_id);
   return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at, later: false };
+}
+
+/**
+ * Mode pochette : la vignette floue du morceau en cours. Le serveur choisit la netteté d'après
+ * l'heure (impossible de demander la version nette en avance) et n'envoie jamais l'adresse de la
+ * vraie pochette, qui n'arrive qu'à la révélation, avec le reste du morceau.
+ */
+export async function blurredCoverFor(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  await auth(room, token);
+  requireStatus(room, "playing");
+  if (settingsOf(room).mode !== "cover") throw new GameError(409, "Cette partie ne se joue pas avec les pochettes.");
+  const { track } = await currentTrack(room);
+  if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  const revealed = track.status === "revealed" || track.status === "scoreboard";
+  const stage = revealed ? 2 : coverStage(Date.now(), track.starts_at, track.vote_ends_at);
+  return { trackId: track.id, stage, ...(await tinyCover(track.cover, COVER_SIZES[stage])) };
 }
 
 /**
