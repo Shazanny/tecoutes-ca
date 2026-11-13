@@ -67,7 +67,8 @@ dans le README.
    La PR doit viser `dev`, pas `main` (proposée par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
    comment tester, et une liste à cocher.
 
-5. **Relecture** : les relecteurs sont ajoutés automatiquement (`.github/CODEOWNERS`). C'est un
+5. **Relecture** : les deux autres relecteurs sont ajoutés automatiquement à l'ouverture de la PR
+   (workflow `.github/workflows/relecteurs.yml`, à mettre à jour si un relecteur arrive). C'est un
    projet entre amis : un relecteur peut fusionner sa propre PR sans attendre les autres, du moment
    que la CI (« Vérifications ») est verte. Pour un gros changement, mieux vaut quand même prévenir.
    Les PR des nouveaux membres, elles, sont toujours relues par un relecteur.
