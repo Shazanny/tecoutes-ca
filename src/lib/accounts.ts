@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
+import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys, withoutExcluded } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
 import type { AccountView, ImportResult } from "./types";
@@ -171,7 +171,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
   const account = await authAccount(token);
   const builtin = builtinPersons().find((p) => p.id === account.id);
   const files = (await store().listLibraryFiles(account.id)).sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
-  const base = builtinLibrary(account.id);
+  const base = withoutExcluded(builtinLibrary(account.id), account.excluded);
 
   // Même fusion que pour le jeu : le premier fichier qui contient un titre le « possède ».
   const seen = new Set<string>();
@@ -205,6 +205,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
       skipped: f.report.skipped,
     })),
     tracks,
+    excluded: account.excluded?.length ?? 0,
   };
 }
 
@@ -242,7 +243,8 @@ export async function importLibraryFiles(token: string | null, files: File[], re
   let count = existing.length;
   const names = existing.filter((f) => f.id !== replaceId).map((f) => f.filename);
   // Titres déjà connus, pour dire combien sont vraiment nouveaux (le fichier remplacé ne compte pas).
-  const known = libraryKeys([builtinLibrary(account.id), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
+  // Les titres d'origine retirés ne comptent pas comme déjà là : réimportés, ils sont nouveaux.
+  const known = libraryKeys([withoutExcluded(builtinLibrary(account.id), account.excluded), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
 
   for (const file of files) {
     const original = file.name.replace(/[\\/]/g, "_").slice(0, 120) || "bibliotheque.csv";

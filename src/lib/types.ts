@@ -96,7 +96,12 @@ export type AccountView = {
   files: { id: string; filename: string; uploadedAt: string; rows: number; kept: number; skipped: Record<string, number> }[];
   /** Bibliothèque complète après fusion et retrait des doublons. `source` : id du fichier, ou null pour l'origine. */
   tracks: { title: string; artist: string; source: string | null }[];
+  /** Titres de la bibliothèque d'origine retirés depuis le jeu (on peut les remettre). */
+  excluded: number;
 };
+
+/** Morceau Deezer proposé quand on ajoute un son par lien ou par recherche. */
+export type TrackCandidate = { deezerId: number; title: string; artist: string; cover: string | null; owned?: boolean };
 
 export type ImportResult = {
   filename: string;

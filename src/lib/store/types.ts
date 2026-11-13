@@ -163,6 +163,8 @@ export type AccountRow = {
   library_count: number | null;
   /** Taille de la bibliothèque d'origine lors de ce calcul : si elle change, le nombre est recalculé. */
   library_base?: number | null;
+  /** Titres de la bibliothèque d'origine retirés depuis le jeu (clés titre|artiste). */
+  excluded?: string[];
   created_at: string;
   updated_at: string;
 };
