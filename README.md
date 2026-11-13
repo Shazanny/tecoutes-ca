@@ -237,6 +237,11 @@ Seul le PC qui lance le serveur est concerné.
 
 ## Pouces, titres et statistiques
 
+<img src="docs/readme/doc/pouces-titres.svg" width="100%" alt="Les pouces en l'air et vers le bas sur un morceau, les titres de fin de partie un par un, et les styles de ses morceaux dans Mes stats.">
+
+<details>
+<summary><b>Tout le détail</b> : pouces, fin de partie en pages, les dix titres, statistiques</summary>
+
 - **Pouces** : pendant le vote et la révélation, chacun peut mettre un pouce en l'air ou vers le bas
   sur le morceau (« Ce son, t'en penses quoi ? »). Personne ne voit les pouces des autres avant la
   révélation, où s'affichent qui a aimé et qui n'a pas aimé. Un nouveau clic sur le même pouce le retire.
@@ -271,6 +276,7 @@ Seul le PC qui lance le serveur est concerné.
 
 Avec Supabase : relancer `supabase/schema.sql` (nouvelles tables `ratings` et `person_stats`,
 nouvelle colonne `tracks.genre`).
+</details>
 
 ## Bibliothèques des joueurs
 
