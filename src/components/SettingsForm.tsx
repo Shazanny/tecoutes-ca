@@ -8,11 +8,12 @@ export function SettingsForm({ value, onChange, disabled = false }: { value: Set
     <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
       <div>
         <p className="mb-2 text-sm">Mode de jeu</p>
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="grid gap-2 sm:grid-cols-3">
           {(
             [
               ["audio", "Classique", "Un extrait de 30 s passe pendant le vote."],
               ["lyrics", "Difficile : les paroles", "Quelques lignes de paroles, titre et artiste cachés, seulement des morceaux avec paroles. Le son passe à la révélation."],
+              ["cover", "Pochette floue", "La pochette de l'album, floutée, se précise pendant le vote. Elle devient nette et le son passe à la révélation."],
             ] as const
           ).map(([mode, title, hint]) => (
             <label

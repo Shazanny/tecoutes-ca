@@ -10,6 +10,7 @@ import { ErrorText } from "../ui";
 import type { AudioEngine } from "../useAudio";
 import { Intro } from "./Intro";
 import { Leaderboard } from "./Leaderboard";
+import { useBlurredCover } from "./BlurredCover";
 import { useLyrics } from "./Lyrics";
 import { Question } from "./Question";
 import { Reveal } from "./Reveal";
@@ -41,6 +42,16 @@ export function Stage({
   const lyricsMode = state.settings.mode === "lyrics";
   const revealedRound = round?.status === "revealed" || round?.status === "scoreboard";
   const lyrics = useLyrics(state.code, trackId, revealedRound, lyricsMode);
+  // Mode pochette : la pochette floue pendant le vote, le son à la révélation.
+  const coverMode = state.settings.mode === "cover";
+  const cover = useBlurredCover({
+    code: state.code,
+    trackId,
+    startsAt: round?.startsAt ?? null,
+    voteEndsAt: round?.voteEndsAt ?? null,
+    enabled: coverMode && round?.status === "voting",
+    serverNow,
+  });
   // Heure serveur où l'extrait en cours a démarré (début du vote, ou révélation en mode difficile).
   const [playFrom, setPlayFrom] = useState<number | null>(null);
 
@@ -58,7 +69,7 @@ export function Stage({
   // redemande à la révélation : pendant le vote, le serveur ne le donne pas s'il y a des paroles.
   // Sans paroles, l'extrait tourne déjà depuis le vote : on ne le redemande pas (il repartirait de zéro).
   const noLyrics = typeof lyrics === "object" && lyrics.lines === null;
-  const audioStep = lyricsMode && revealedRound && !noLyrics ? "reveal" : "vote";
+  const audioStep = (lyricsMode && revealedRound && !noLyrics) || (coverMode && revealedRound) ? "reveal" : "vote";
   useEffect(() => {
     if (!trackId || !shouldPlay) {
       stop();
@@ -167,8 +178,8 @@ export function Stage({
       <AnimatePresence mode="wait">
         <motion.section key={`${round.trackId}:${phase}`} {...screen} className="card p-5 sm:p-8">
           {phase === "intro" && <Intro round={round} now={now} />}
-          {phase === "question" && <Question state={state} round={round} now={now} playing={shouldPlay} lyrics={lyrics} />}
-          {phase === "reveal" && <Reveal state={state} round={round} now={now} onNext={next} lyrics={lyrics} />}
+          {phase === "question" && <Question state={state} round={round} now={now} playing={shouldPlay} lyrics={lyrics} cover={cover} />}
+          {phase === "reveal" && <Reveal state={state} round={round} now={now} onNext={next} lyrics={lyrics} coverMode={coverMode} />}
           {phase === "leaderboard" && <Leaderboard state={state} round={round} now={now} onNext={next} />}
         </motion.section>
       </AnimatePresence>

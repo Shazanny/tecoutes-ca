@@ -16,6 +16,8 @@ export type PrepState = {
   lyricsDown?: boolean;
   /** Mode difficile : morceaux choisis à la main écartés faute de paroles (« titre (personne) »). */
   noLyricsPicks?: string[];
+  /** Mode pochette : morceaux choisis à la main écartés, leur album est déjà dans la partie. */
+  sameCoverPicks?: string[];
 };
 
 export type RoomRow = {
