@@ -12,10 +12,23 @@ describe("fold", () => {
     assert.equal(fold("東京 Привет"), "東京 привет");
   });
 
-  test("les (han)dakuten japonais tombent avec les accents, des deux côtés de la comparaison", () => {
-    // NFKD sépare ペ en ヘ + ゜, que le retrait des accents enlève : ペルソナ et ヘルソナ se confondent.
-    // Sans gravité pour le dédoublonnage (la même règle s'applique partout), mais bon à savoir.
-    assert.equal(fold("ペルソナ4"), fold("ヘルソナ4"));
+  test("garde les (han)dakuten japonais : ペルソナ et ヘルソナ restent différents", () => {
+    assert.equal(fold("ペルソナ4"), "ペルソナ4");
+    assert.notEqual(fold("ペルソナ4"), fold("ヘルソナ4"));
+    assert.equal(fold("ガンダム"), "ガンダム");
+  });
+
+  test("garde les voyelles des écritures indiennes dans le mot", () => {
+    assert.equal(fold("हिन्दी गाना"), "हिन्दी गाना");
+  });
+
+  test("enlève toujours les accents latins, grecs et cyrilliques", () => {
+    assert.equal(fold("Ça, c'est Noël à Montréal"), "ca cest noel a montreal");
+    assert.equal(fold("Ελλάδα"), "ελλαδα");
+  });
+
+  test("ramène les caractères pleine chasse à leur forme simple", () => {
+    assert.equal(fold("ＡＢＣ　１２３"), "abc 123");
   });
 });
 
@@ -58,6 +71,15 @@ describe("correspondances souples", () => {
   test("premier artiste d'une liste", () => {
     assert.equal(primaryArtist("Orelsan feat. Thomas Bangalter"), "Orelsan");
     assert.equal(primaryArtist("La Fève, Kosei"), "La Fève");
+    assert.equal(primaryArtist("Simon/Garfunkel"), "Simon");
+  });
+
+  test("« AC/DC » est un seul artiste, pas « AC » et « DC »", () => {
+    assert.equal(primaryArtist("AC/DC"), "AC/DC");
+    assert.equal(primaryArtist("AC/DC, Brian Johnson"), "AC/DC");
+    assert.ok(artistsMatch("AC/DC", "ACDC"));
+    assert.ok(!artistsMatch("AC/DC", "AC Slater"));
+    assert.equal(trackKey("Thunderstruck", "AC/DC"), "thunderstruck|ac dc");
   });
 });
 
