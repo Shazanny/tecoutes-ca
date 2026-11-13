@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
-import { COVER_SIZES, coverStage, hasCover } from "./cover-blur";
+import { COVER_SIZES, coverKeys, coverStage, hasCover } from "./cover-blur";
 import { tinyCover } from "./cover-fetch";
 import { hasLyrics, lyricsExcerpt } from "./lyrics";
 import { redact } from "./lyrics-excerpt";
@@ -471,8 +471,11 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   // Si LRCLIB ne répond pas, on ne peut pas savoir : on arrête de vérifier pour cette partie et on
   // garde les morceaux (l'extrait passera pendant le vote), plutôt que de tout écarter.
   const lyricsOnly = settingsOf(room).mode === "lyrics";
-  // Mode pochette : un album sans pochette n'a rien à montrer, on en tire un autre.
+  // Mode pochette : un album sans pochette n'a rien à montrer, on en tire un autre. Deux morceaux du
+  // même album non plus : une fois la pochette reconnue, la seconde serait donnée.
   const coverOnly = settingsOf(room).mode === "cover";
+  const usedCovers = new Set(coverOnly ? tracks.flatMap(coverKeys) : []);
+  const pickLabel = (dz: DeezerTrack, personId: string) => `${dz.title} (${persons.find((p) => p.id === personId)?.name ?? personId})`;
   const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string, fromPick = false) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
@@ -481,11 +484,19 @@ export async function prepareStep(code: string, token: string | null): Promise<{
       const ok = await hasLyrics({ deezer_id: dz.id, title: dz.title, artist: dz.artist });
       if (ok === null) prep.lyricsDown = true;
       else if (!ok) {
-        if (fromPick) (prep.noLyricsPicks ??= []).push(`${dz.title} (${persons.find((p) => p.id === personId)?.name ?? personId})`);
+        if (fromPick) (prep.noLyricsPicks ??= []).push(pickLabel(dz, personId));
         return;
       }
     }
-    if (coverOnly && !hasCover(dz.cover)) return;
+    if (coverOnly) {
+      if (!hasCover(dz.cover)) return;
+      const covers = coverKeys(dz);
+      if (covers.some((c) => usedCovers.has(c))) {
+        if (fromPick) (prep.sameCoverPicks ??= []).push(pickLabel(dz, personId));
+        return;
+      }
+      for (const c of covers) usedCovers.add(c);
+    }
     const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
     const row: TrackRow = {
@@ -583,6 +594,9 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   }
   if (prep.lyricsDown) {
     notes.push("Les paroles (LRCLIB) ne répondent pas : certains morceaux passeront avec le son pendant le vote.");
+  }
+  if (prep.sameCoverPicks?.length) {
+    notes.push(`Même pochette qu'un autre morceau de la partie, ${prep.sameCoverPicks.length > 1 ? "écartés" : "écarté"} : ${prep.sameCoverPicks.join(", ")}.`);
   }
   if (byPerson.size === 0) {
     const why = lyricsOnly && !prep.lyricsDown ? "Aucun morceau avec paroles trouvé : essaie en mode classique." : "Aucun morceau trouvé sur Deezer.";

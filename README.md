@@ -325,7 +325,7 @@ tiers du chrono ; toutes les 10 s sans limite de temps). Il faut reconnaître l'
 qui il est. À la révélation, la pochette devient nette et l'extrait part, en même temps sur tous les PC.
 
 <details>
-<summary><b>Tout le détail</b> : anti-triche, morceaux sans pochette</summary>
+<summary><b>Tout le détail</b> : anti-triche, morceaux sans pochette, un album par partie</summary>
 
 - **Anti-triche** : le serveur n'envoie qu'une vignette minuscule (6, puis 12, puis 24 pixels de
   côté), que le navigateur agrandit et floute. Ouverte à part, elle reste une tache de couleur.
@@ -334,10 +334,15 @@ qui il est. À la révélation, la pochette devient nette et l'extrait part, en 
   l'extrait ne partent qu'à la révélation.
 - **Seulement des albums avec une pochette** : au tirage, un morceau sans pochette est remplacé par
   un autre de la même personne.
+- **Jamais deux fois le même album** dans une partie (même image, ou même album du même artiste) :
+  une fois la pochette reconnue, la seconde serait donnée. Le morceau est remplacé par un autre de la
+  même personne ; un morceau choisi à la main écarté pour ça est signalé dans les notes.
+- **Une requête chez Deezer par vignette**, pas une par PC : le serveur garde les vignettes déjà
+  téléchargées (par pochette et par taille).
 - Les points, le chrono et les annonces ne changent pas.
 - Le code : `src/lib/cover-blur.ts` (étapes, testé dans `cover-blur.test.ts`), `src/lib/cover-fetch.ts`
-  (vignette téléchargée par le serveur), `src/components/game/BlurredCover.tsx` (affichage), route
-  `/api/rooms/[code]/cover`.
+  (vignette téléchargée par le serveur, testée dans `tests/pochettes.test.ts`),
+  `src/components/game/BlurredCover.tsx` (affichage), route `/api/rooms/[code]/cover`.
 </details>
 
 ## Réseau : si les autres n'arrivent pas à se connecter

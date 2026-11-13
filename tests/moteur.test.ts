@@ -184,6 +184,27 @@ describe("moteur de partie", () => {
     assert.equal(sound.later, false);
   });
 
+  test("mode pochette : jamais deux morceaux du même album (la pochette serait un cadeau)", async () => {
+    const { fakeCatalog } = await import("../src/lib/fake-deezer");
+    // Deux morceaux choisis à la main sur le même album, hors des bibliothèques : un seul passe.
+    const byAlbum = Map.groupBy(fakeCatalog().filter((t) => !ownerOf.has(t.id)), (t) => t.album);
+    const [a, b] = [...byAlbum.values()].find((l) => l.length >= 2)!;
+    const { code, tokens } = await newGame({ mode: "cover", tracksPerPerson: 6 }, async (c, t) => {
+      await game.addPick(c, t.cy, a.id);
+      await game.addPick(c, t.cy, b.id);
+    });
+    const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+    const albums = drawn.map((t) => `${t.album}|${t.artist}`);
+    assert.equal(new Set(albums).size, albums.length, albums.join(" ; "));
+    // Chaque bibliothèque a 6 morceaux sur 5 albums : 5 morceaux tirés, pas 6. Cy a en plus son choix.
+    const count = (p: string) => drawn.filter((t) => t.drawn_for === p).length;
+    assert.deepEqual([count("ana"), count("bob"), count("cy")], [5, 5, 6]);
+    assert.equal(drawn.filter((t) => t.deezer_id === a.id || t.deezer_id === b.id).length, 1);
+    const s = await game.getState(code, tokens.ana);
+    assert.equal(s.status, "playing");
+    assert.ok(s.notes.some((n) => n.includes("Même pochette") && (n.includes(a.title) || n.includes(b.title))), s.notes.join(" | "));
+  });
+
   test("on ne vote pas avant le début de l'extrait", async () => {
     const { code, tokens } = await newGame();
     const s = await game.getState(code, tokens.ana);
