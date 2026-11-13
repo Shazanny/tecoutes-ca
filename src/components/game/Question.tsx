@@ -1,17 +1,31 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { Check, Zap } from "lucide-react";
+import { Check, Quote, Zap } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { roomAction } from "@/lib/client";
 import { OWNER_PENALTY, speedBonus } from "@/lib/scoring";
 import { PREVIEW_MS, speedWindowMs, VOTE_RULES, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, ErrorText } from "../ui";
+import { LyricsCard, type LyricsState } from "./Lyrics";
 import { Equalizer, formatSeconds, TimerRing } from "./shared";
 
 /** Phase de vote : le minuteur tourne, chacun choisit à qui appartient le morceau. */
-export function Question({ state, round, now, playing }: { state: RoomState; round: RoundView; now: number; playing: boolean }) {
+export function Question({
+  state,
+  round,
+  now,
+  playing,
+  lyrics = "off",
+}: {
+  state: RoomState;
+  round: RoundView;
+  now: number;
+  playing: boolean;
+  /** Mode difficile : les paroles à la place du son. */
+  lyrics?: LyricsState;
+}) {
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState("");
   // Temps de réponse : estimé au clic, puis remplacé par celui du serveur.
@@ -55,6 +69,8 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
     }
   };
 
+  // Mode difficile : on lit au lieu d'écouter, sauf si aucune parole n'a été trouvée (le son prend le relais).
+  const reading = lyrics !== "off" && (lyrics === "loading" || lyrics.lines !== null);
   const voted = round.votedPlayerIds;
   // Un absent qui n'a pas voté n'est pas attendu : il ne compte pas dans « X/Y ont voté ».
   const expected = state.players.filter((p) => !p.absent || voted?.includes(p.id));
@@ -65,8 +81,19 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
       <div className="flex items-center justify-between gap-4">
         <div className="space-y-2">
           <div className="flex items-center gap-3">
-            <Equalizer playing={playing && now < start + PREVIEW_MS} />
-            <span className="text-sm text-muted">{playing ? "Écoute bien…" : "Le son passe chez l'hôte"}</span>
+            {reading ? (
+              <>
+                <Quote size={18} className="text-accent" />
+                <span className="text-sm text-muted">{lyrics === "loading" ? "Les paroles arrivent…" : "Mode difficile : lis bien…"}</span>
+              </>
+            ) : (
+              <>
+                <Equalizer playing={playing && now < start + PREVIEW_MS} />
+                <span className="text-sm text-muted">
+                  {lyrics !== "off" ? "Pas de paroles trouvées : écoute l'extrait" : playing ? "Écoute bien…" : "Le son passe chez l'hôte"}
+                </span>
+              </>
+            )}
           </div>
           <h2 className="text-2xl font-bold sm:text-3xl">À qui est ce morceau ?</h2>
           {myVote && myMs !== null ? (
@@ -118,6 +145,9 @@ export function Question({ state, round, now, playing }: { state: RoomState; rou
           </AnimatePresence>
         </div>
       </div>
+
+      {lyrics !== "off" && lyrics !== "loading" && <LyricsCard view={lyrics} />}
+      {lyrics === "loading" && <div className="h-36 animate-pulse rounded-2xl border border-line bg-surface-2" aria-hidden />}
 
       <div className={`grid grid-cols-2 gap-3 ${cols}`}>
         {state.candidates.map((id, i) => {

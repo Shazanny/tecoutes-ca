@@ -137,6 +137,34 @@ Si une simulation tourne déjà sur le port, la deuxième s'arrête sans toucher
 Il faut internet (Deezer). Ne pas lancer `make dev` en même temps : les deux utilisent le même
 dossier `.next/`.
 
+## Mode difficile : les paroles
+
+<img src="docs/readme/doc/mode-paroles.svg" width="100%" alt="Mode difficile : quatre lignes de paroles (inventées pour l'exemple) arrivent une par une, le titre et l'artiste cachés par des barres rouges ; à la révélation, les mots cachés apparaissent et l'extrait part sur tous les PC.">
+
+<details>
+<summary><b>Tout le détail</b> : LRCLIB, choix des lignes, mots cachés, sans paroles</summary>
+
+À choisir dans les réglages du salon (« Mode de jeu »). Pendant le vote, pas de son : quelques lignes
+de paroles du morceau s'affichent, une par une. Le **titre et l'artiste sont cachés** (des barres
+rouges à leur place) : il faut reconnaître la chanson à son texte, puis deviner à qui elle est.
+L'extrait audio part **à la révélation**, en même temps sur tous les PC, et les mots cachés
+apparaissent surlignés.
+
+- Les paroles viennent de [LRCLIB](https://lrclib.net), une base libre, sans clé ni compte,
+  appelée par le serveur. Le jeu cherche d'abord la correspondance exacte, puis vérifie le titre
+  **et** l'artiste d'une recherche, comme pour Deezer.
+- L'extrait fait 4 lignes consécutives (moins si elles sont longues), en évitant le tout début
+  (souvent une intro parlée) et les passages où toutes les lignes sont identiques. Il est le même
+  sur tous les PC : il dépend seulement du morceau.
+- Pendant le vote, les mots cachés ne sont **pas envoyés** aux navigateurs (seulement leur longueur),
+  et le serveur ne donne pas le lien de l'extrait audio : impossible de tricher avec la console.
+- **Pas de paroles trouvées** (morceau instrumental, OST, titre trop rare) : l'extrait audio passe
+  normalement pendant le vote pour ce morceau, et l'écran le signale.
+- Les points, le chrono et les annonces ne changent pas.
+- Le code : `src/lib/lyrics.ts` (LRCLIB), `src/lib/lyrics-excerpt.ts` (choix des lignes et
+  masquage, testé dans `lyrics-excerpt.test.ts`), `src/components/game/Lyrics.tsx` (affichage).
+</details>
+
 ## Réseau : si les autres n'arrivent pas à se connecter
 
 Seul le PC qui lance le serveur est concerné.
@@ -193,7 +221,7 @@ Seul le PC qui lance le serveur est concerné.
   points et qui a été le plus rapide.
 - **Une partie en manches**, comme un quiz :
   1. **Annonce** : « Manche 3 sur 18 », puis 3, 2, 1, GO! en pop-up plein écran style arcade (une couleur par étape).
-  2. **Vote** : l'extrait démarre et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
+  2. **Vote** : l'extrait démarre (ou les paroles s'affichent, en [mode difficile](#mode-difficile--les-paroles)) et un minuteur tourne (15, 20, 30 ou 45 s, ou sans limite).
      Plus on répond vite, plus on gagne de points. Les résultats tombent dès que tous les joueurs
      connectés ont voté (voir « Joueur absent »).
   3. **Révélation** : la pochette, à qui c'était, la répartition des votes, tes points en détail

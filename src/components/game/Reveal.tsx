@@ -9,13 +9,27 @@ import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
 import { ArcadeCallout, CALLOUT_HOLD_MS, CALLOUT_SHOW_AT_MS } from "./ArcadeCallout";
+import { LyricsCard, type LyricsState } from "./Lyrics";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
 
 /** Écart entre deux lignes de votes qui arrivent (en secondes). */
 const ROW_STEP = 0.2;
 
 /** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat. */
-export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
+export function Reveal({
+  state,
+  round,
+  now,
+  onNext,
+  lyrics = "off",
+}: {
+  state: RoomState;
+  round: RoundView;
+  now: number;
+  onNext?: () => void;
+  /** Mode difficile : l'extrait des paroles, avec les mots cachés enfin visibles. */
+  lyrics?: LyricsState;
+}) {
   const r = round.reveal!;
   const me = state.me!;
   const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
@@ -96,6 +110,12 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           ))}
         </div>
       </motion.div>
+
+      {lyrics !== "off" && lyrics !== "loading" && lyrics.revealed && lyrics.lines && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="mx-auto w-full max-w-xl">
+          <LyricsCard view={lyrics} compact />
+        </motion.div>
+      )}
 
       {callout && <ArcadeCallout callout={callout} />}
 
