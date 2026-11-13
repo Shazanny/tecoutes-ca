@@ -239,7 +239,16 @@ Seul le PC qui lance le serveur est concerné.
 - **Style** : à la révélation, le serveur demande à Deezer le style de l'album (« Rap/Hip Hop »,
   « Metal », « Films/Jeux vidéo »…). Il s'affiche sous l'artiste, et dans le récapitulatif de fin.
   Au-delà de 2 s sans réponse, la révélation part sans.
-- **Titres de fin de partie**, sous le podium :
+- **Fin de partie en pages**, avec une transition animée entre chaque (un bandeau rouge balaie l'écran) :
+  1. le **podium**, qui passe tout seul à la page suivante une fois dévoilé ;
+  2. les **titres**, un par un, chacun avec sa mise en scène (voir plus bas), puis leur récapitulatif.
+     « Passer » saute l'annonce, « Revoir l'annonce » la rejoue ;
+  3. les **morceaux de chacun**, et « On en refait une ? » : l'hôte relance avec les mêmes joueurs,
+     ou tout le monde rentre à l'accueil.
+
+  Des pastilles en haut permettent de revenir à une page. Chaque joueur avance à son rythme.
+- **Titres de fin de partie** (réglage du salon « Titres de fin de partie », activé par défaut ;
+  désactivé, la page des titres disparaît et aucun titre n'est compté dans les statistiques) :
 
   | Titre | Pour qui |
   | --- | --- |
@@ -252,6 +261,13 @@ Seul le PC qui lance le serveur est concerné.
   | 🫠 Amnésique | Le plus de ses propres morceaux pas reconnus |
   | 🙈 À côté de la plaque | Le plus de mauvaises réponses (au moins 3) |
   | 🥰 Bon public / 🧐 Critique impitoyable | Le plus de pouces donnés en l'air / vers le bas (au moins 3) |
+
+  Chaque titre a son animation : ondes sonores pour l'Oreille absolue, flash et éclair qui se
+  dessine pour L'éclair, diamant et étincelles, odeur verte et pluie de 💩 pour les Goûts de chiotte,
+  livre qui s'ouvre, carte floue qu'une **loupe** rend nette avant de zoomer pour le Mystère
+  ambulant, nom qui se brouille pour l'Amnésique, carte qui rate sa place (« RATÉ ») pour À côté de
+  la plaque, cœurs et applaudissements, étoiles barrées et tampon « 0/5 » pour le Critique.
+  Code : `src/components/game/TitleShow.tsx`.
 
   Les pouces qu'on met sur ses propres morceaux ne comptent pas. En cas d'égalité, le titre est
   partagé, sauf si plus de la moitié des joueurs l'auraient : il ne distingue alors personne et

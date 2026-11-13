@@ -9,6 +9,8 @@ export type Settings = {
   tracksPerPerson: number;
   /** Afficher qui a déjà voté pendant un morceau. */
   showVoteCount: boolean;
+  /** Titres de fin de partie (« Oreille absolue », « Goûts de chiotte »…), après le podium. */
+  titles: boolean;
   /** "all" : chaque PC joue l'extrait (synchronisé). "host" : seulement le PC de l'hôte. */
   audioMode: AudioMode;
   /** Temps pour voter, en secondes (0 = pas de limite). */
@@ -20,6 +22,7 @@ export type Settings = {
 export const DEFAULT_SETTINGS: Settings = {
   tracksPerPerson: 5,
   showVoteCount: true,
+  titles: true,
   audioMode: "all",
   voteSeconds: 30,
   autoAdvance: true,
