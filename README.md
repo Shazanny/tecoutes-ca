@@ -281,6 +281,9 @@ profil** en haut de l'accueil.
 - **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
   par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
 - **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.
+- **Mon style** : une couleur de contour pour sa photo (9 au choix), visible partout dans le jeu,
+  et une phrase d'accroche de 60 caractères, affichée sous le pseudo dans le salon.
+  Avec Supabase : relancer `supabase/schema.sql` (colonnes `accounts.color` et `accounts.tagline`).
 - Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
 
 Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est

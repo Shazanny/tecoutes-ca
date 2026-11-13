@@ -121,6 +121,9 @@ create table if not exists accounts (
   updated_at timestamptz not null default now()
 );
 alter table accounts add column if not exists library_base int;
+-- Personnalisation : couleur du contour de la photo et phrase d'accroche.
+alter table accounts add column if not exists color text;
+alter table accounts add column if not exists tagline text;
 
 create table if not exists account_files (
   id uuid primary key,
