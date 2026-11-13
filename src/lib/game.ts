@@ -6,6 +6,9 @@ import { getLibraries, getPersons, libraryKeys } from "./persons";
 import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
+import { genreFor } from "./genres";
+import { applyGame, type FinishedGame } from "./stats";
+import { computeTitles } from "./titles";
 import { trackKey } from "./text";
 import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
@@ -674,6 +677,9 @@ async function reveal(room: RoomRow, track: TrackRow) {
       created_at: nowIso(),
     });
   }
+  // Style de l'album, pour les statistiques d'écoute (et affiché à la révélation).
+  const genre = await genreFor(track.deezer_id);
+  if (genre) await s.updateTrack(track.id, { genre });
   await s.updateRoom(room.id, {});
 }
 
@@ -689,7 +695,8 @@ async function advance(room: RoomRow, track: TrackRow, positioned: TrackRow[]) {
     return;
   }
   if (isLast) {
-    await s.transitionRoom(room.id, "playing", { status: "finished" });
+    // Une seule transition passe : les statistiques ne sont comptées qu'une fois par partie.
+    if (await s.transitionRoom(room.id, "playing", { status: "finished" })) await recordStats(room);
     return;
   }
   const next = positioned[room.current_index + 1];
@@ -779,6 +786,56 @@ export async function vote(code: string, token: string | null, body: { trackId?:
   return { ms: answerMs(row, track) };
 }
 
+/**
+ * Pouce sur le morceau en cours : 1 (j'aime), -1 (j'aime pas) ou 0 (retirer). Possible pendant le vote
+ * et la révélation. Chacun ne voit que le sien jusqu'à la révélation : rien n'aide à deviner.
+ */
+export async function rate(code: string, token: string | null, body: { trackId?: unknown; value?: unknown }) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireStatus(room, "playing");
+  const { track } = await currentTrack(room);
+  if (!track || track.id !== body.trackId) throw new GameError(409, "Ce morceau est déjà passé.");
+  if (track.starts_at && Date.now() < track.starts_at - 1000) throw new GameError(409, "Attends le début de l'extrait.");
+  const value = Number(body.value);
+  if (value === 0) await store().deleteRating(track.id, me.id);
+  else if (value === 1 || value === -1) {
+    await store().setRating({ id: randomUUID(), room_id: room.id, track_id: track.id, player_id: me.id, value, created_at: nowIso() });
+  } else throw new GameError(400, "Pouce invalide.");
+  await store().updateRoom(room.id, {});
+}
+
+type RatingLike = { track_id: string; player_id: string; value: 1 | -1 };
+
+/** La partie vue par les titres et les statistiques : morceaux révélés, votes notés, pouces. */
+function finishedGame(players: PlayerRow[], tracks: TrackRow[], votes: VoteRow[], ratings: RatingLike[]): FinishedGame {
+  const revealed = tracks.filter((t) => t.position !== null && (t.status === "revealed" || t.status === "scoreboard"));
+  const byId = new Map(revealed.map((t) => [t.id, t]));
+  return {
+    players: players.map((p) => ({ id: p.id, personId: p.person_id })),
+    tracks: revealed.map((t) => ({ id: t.id, owners: t.owners, genre: t.genre ?? null })),
+    votes: votes
+      .filter((v) => byId.has(v.track_id) && v.points !== null)
+      .map((v) => ({ trackId: v.track_id, playerId: v.player_id, votedPerson: v.voted_person, ms: answerMs(v, byId.get(v.track_id)!), points: v.points ?? 0 })),
+    ratings: ratings.filter((r) => byId.has(r.track_id)).map((r) => ({ trackId: r.track_id, playerId: r.player_id, value: r.value })),
+  };
+}
+
+/** Fin de partie : ajoute la partie aux statistiques de chaque joueur (une seule fois, voir advance). */
+async function recordStats(room: RoomRow) {
+  try {
+    const s = store();
+    const [players, tracks, votes, ratings] = await Promise.all([s.listPlayers(room.id), s.listTracks(room.id), s.listVotes(room.id), s.listRatings(room.id)]);
+    const game = finishedGame(players, tracks, votes, ratings);
+    if (game.tracks.length === 0 || game.players.length === 0) return;
+    const previous = await s.getPersonStats(game.players.map((p) => p.personId));
+    await s.savePersonStats(applyGame(previous, game, computeTitles(game), nowIso()));
+  } catch (e) {
+    // Les statistiques ne doivent jamais bloquer la fin d'une partie.
+    console.error("Statistiques non enregistrées :", e);
+  }
+}
+
 /** Premier vote d'un joueur : le chrono perd 10 s, sans descendre sous 5 s pour les autres. */
 async function cutVoteTime(room: RoomRow, trackId: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -850,7 +907,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   // Une phase est terminée (temps de vote écoulé, tout le monde a voté, enchaînement automatique) : on avance.
   if (await tick(room)) room = await loadRoom(code);
   const settings = settingsOf(room);
-  const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
+  const [players, picks, votes, ratings] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id), s.listRatings(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
   const now = Date.now();
   const absentIds = new Set(players.filter((p) => p.id !== me?.id && isAbsent(p, now)).map((p) => p.id));
@@ -865,6 +922,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   let candidates = contributors(room, picks, persons);
   let round: RoomState["round"] = null;
   let recap: RoomState["recap"] = null;
+  let titles: RoomState["titles"] = null;
   let prepView: RoomState["prep"] = null;
 
   if (room.status === "preparing" && room.prep) {
@@ -895,6 +953,7 @@ export async function getState(code: string, token: string | null): Promise<Room
         isLast: room.current_index + 1 >= positioned.length,
         myVote: myRow?.voted_person ?? null,
         myVoteMs: myRow ? answerMs(myRow, track) : null,
+        myRating: ratings.find((r) => r.track_id === track.id && r.player_id === me.id)?.value ?? null,
         votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.filter((v) => v.voted_person !== NO_VOTE).map((v) => v.player_id) : undefined,
         reveal: revealed
           ? {
@@ -903,6 +962,8 @@ export async function getState(code: string, token: string | null): Promise<Room
               album: track.album,
               cover: track.cover,
               owners: track.owners,
+              genre: track.genre ?? null,
+              ratings: ratings.filter((r) => r.track_id === track.id).map((r) => ({ playerId: r.player_id, value: r.value })),
               votes: trackVotes.map((v) => ({
                 playerId: v.player_id,
                 personId: v.voted_person,
@@ -926,8 +987,12 @@ export async function getState(code: string, token: string | null): Promise<Room
             artist: t.artist,
             cover: t.cover,
             foundBy: votes.filter((v) => v.track_id === t.id && t.owners.includes(v.voted_person)).map((v) => v.player_id),
+            likes: ratings.filter((r) => r.track_id === t.id && r.value > 0).length,
+            dislikes: ratings.filter((r) => r.track_id === t.id && r.value < 0).length,
+            genre: t.genre ?? null,
           })),
       }));
+      titles = computeTitles(finishedGame(players, positioned, votes, ratings));
     }
   }
 
@@ -983,5 +1048,6 @@ export async function getState(code: string, token: string | null): Promise<Room
     round,
     scores,
     recap,
+    titles,
   };
 }

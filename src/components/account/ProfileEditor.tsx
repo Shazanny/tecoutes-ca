@@ -7,6 +7,7 @@ import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/
 import { fold } from "@/lib/text";
 import type { AccountView, ImportResult } from "@/lib/types";
 import { ErrorText } from "../ui";
+import { StatsPanel } from "./StatsPanel";
 
 const PAGE = 100;
 
@@ -62,6 +63,7 @@ export function ProfileEditor({ session }: { session: AccountSession }) {
   return (
     <div className="space-y-5">
       <Header me={me} onChange={reload} />
+      <StatsPanel />
       <Imports me={me} onChange={reload} />
       <Library me={me} />
       {!me.builtin && <DangerZone />}

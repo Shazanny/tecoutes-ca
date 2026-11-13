@@ -1,13 +1,14 @@
 "use client";
 
 import NumberFlow from "@number-flow/react";
-import { Crown, Home, RotateCcw } from "lucide-react";
+import { Crown, Home, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { roomAction } from "@/lib/client";
 import type { RoomState } from "@/lib/types";
 import { fireConfetti } from "./game/shared";
+import { TitlesBoard } from "./game/Titles";
 import { Avatar, Cover, ErrorText, PlayerName } from "./ui";
 
 export function ranking(state: RoomState) {
@@ -125,6 +126,8 @@ export function Results({ state, refresh }: { state: RoomState; refresh: () => v
         </motion.div>
       </section>
 
+      {step >= 4 && state.titles && state.titles.length > 0 && <TitlesBoard state={state} titles={state.titles} />}
+
       {step >= 4 && (
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Les morceaux de chacun</h2>
@@ -143,8 +146,25 @@ export function Results({ state, refresh }: { state: RoomState; refresh: () => v
                         <Cover src={t.cover} size={40} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-medium">{t.title}</span>
-                          <span className="block truncate text-xs text-muted">{t.artist}</span>
+                          <span className="block truncate text-xs text-muted">
+                            {t.artist}
+                            {t.genre && <span className="text-muted/70"> · {t.genre}</span>}
+                          </span>
                         </span>
+                        {(t.likes > 0 || t.dislikes > 0) && (
+                          <span className="flex shrink-0 items-center gap-1.5 text-xs tabular-nums text-muted">
+                            {t.likes > 0 && (
+                              <span className="flex items-center gap-0.5 text-good">
+                                <ThumbsUp size={12} /> {t.likes}
+                              </span>
+                            )}
+                            {t.dislikes > 0 && (
+                              <span className="flex items-center gap-0.5 text-accent-hover">
+                                <ThumbsDown size={12} /> {t.dislikes}
+                              </span>
+                            )}
+                          </span>
+                        )}
                         <span className="text-xs text-muted" title={t.foundBy.map((id) => state.players.find((p) => p.id === id)?.pseudo).join(", ")}>
                           trouvé {t.foundBy.length}/{totalPlayers}
                         </span>

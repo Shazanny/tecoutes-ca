@@ -15,6 +15,7 @@
     "simulation": "node scripts/simulation.mjs",
     "normalize": "tsx scripts/normalize.ts",
     "test:import": "tsx scripts/test-import.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit"

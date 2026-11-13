@@ -6,7 +6,7 @@
 // - Les fausses personnes ont des morceaux tirés au hasard dans les classements Deezer :
 //   rien ne vient des bibliothèques des vrais joueurs, donc personne n'est spoilé.
 // - Le serveur tourne sur un autre port (4848 par défaut) ; tu joues « Toi » dans le navigateur
-//   et des bots prennent les autres personnes : ils rejoignent, se disent prêts et votent.
+//   et des bots prennent les autres personnes : ils rejoignent, se disent prêts, votent et mettent des pouces.
 //
 // Options (variables d'environnement) :
 //   SIM_PORT=4848      port du serveur de test
@@ -206,6 +206,12 @@ class Bot {
     const res = await api(`/rooms/${this.code}/vote`, { token: this.token, body: { trackId, personId: first } });
     if (!res.ok) return log(this.person.name, `${label} : vote refusé (${res.data.error ?? res.status})`);
     log(this.person.name, `${label} : vote ${first} en ${(res.data.ms / 1000).toFixed(1)} s`);
+    // Un pouce une fois sur deux, plutôt en l'air : de quoi tester les titres « Meilleurs goûts » et « Goûts de chiotte ».
+    if (Math.random() < 0.5) {
+      const value = Math.random() < 0.6 ? 1 : -1;
+      const rated = await api(`/rooms/${this.code}/rate`, { token: this.token, body: { trackId, value } });
+      if (rated.ok) log(this.person.name, `${label} : pouce ${value > 0 ? "en l'air" : "vers le bas"}`);
+    }
     if (candidates.length > 1 && Math.random() < this.person.fickle) {
       await sleep(between([1500, 5000]));
       const second = pick(candidates.filter((c) => c !== first));
