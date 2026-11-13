@@ -677,10 +677,15 @@ async function reveal(room: RoomRow, track: TrackRow) {
       created_at: nowIso(),
     });
   }
-  // Style de l'album, pour les statistiques d'écoute (et affiché à la révélation).
-  const genre = await genreFor(track.deezer_id);
-  if (genre) await s.updateTrack(track.id, { genre });
+  // On prévient d'abord les navigateurs : la révélation n'attend pas Deezer.
   await s.updateRoom(room.id, {});
+  // Style de l'album (statistiques d'écoute, affiché sous l'artiste) : il arrive juste après,
+  // avec un deuxième signal pour l'afficher.
+  const genre = await genreFor(track.deezer_id);
+  if (genre) {
+    await s.updateTrack(track.id, { genre });
+    await s.updateRoom(room.id, {});
+  }
 }
 
 /** Fait avancer la manche d'une phase. */
