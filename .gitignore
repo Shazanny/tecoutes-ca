@@ -57,3 +57,9 @@ next-env.d.ts
 /.claude/
 /CLAUDE.md
 /AGENTS.md
+
+# police téléchargée par docs/readme/generer_svg.py
+/docs/readme/.cache/
+
+# police téléchargée par docs/readme/generer_svg.py (quel que soit le dossier)
+docs/**/.cache/
