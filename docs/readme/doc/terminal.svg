@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 340" width="1200" height="340" role="img" aria-labelledby="t d">
+<title id="t">Lancer une partie</title>
+<desc id="d">Un terminal tape npm run partie, affiche les adresses (localhost:4747, quiecoute.local:4747, l'adresse IP), puis Lenny, Hamza et Shaleena rejoignent le salon.</desc>
+<style>
+  .cover { animation: type 10s linear infinite; }
+  @keyframes type { 0%, 4% { transform: none; animation-timing-function: steps(14, end); } 18%, 100% { transform: translateX(168px); } }
+  .l0 { animation: l0 10s linear infinite; }
+  @keyframes l0 { 0%, 24.00% { opacity: 0; } 25.50%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .l1 { animation: l1 10s linear infinite; }
+  @keyframes l1 { 0%, 30.00% { opacity: 0; } 31.50%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .l2 { animation: l2 10s linear infinite; }
+  @keyframes l2 { 0%, 35.00% { opacity: 0; } 36.50%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .l3 { animation: l3 10s linear infinite; }
+  @keyframes l3 { 0%, 40.00% { opacity: 0; } 41.50%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .j0 { transform-box: fill-box; transform-origin: left center; animation: j0 10s ease-out infinite; }
+  @keyframes j0 { 0%, 52.00% { opacity: 0; transform: translateX(-14px); } 55.00%, 95.00% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-14px); } }
+  .j1 { transform-box: fill-box; transform-origin: left center; animation: j1 10s ease-out infinite; }
+  @keyframes j1 { 0%, 60.00% { opacity: 0; transform: translateX(-14px); } 63.00%, 95.00% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-14px); } }
+  .j2 { transform-box: fill-box; transform-origin: left center; animation: j2 10s ease-out infinite; }
+  @keyframes j2 { 0%, 68.00% { opacity: 0; transform: translateX(-14px); } 71.00%, 95.00% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateX(-14px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } .cover { display: none; } }
+</style>
+<rect width="1200" height="340" rx="22" fill="#0c0c0e"/>
+<rect x=".5" y=".5" width="1199" height="339" rx="22" fill="none" stroke="#2c2c33"/>
+<rect x="40" y="24" width="1120" height="292" rx="16" fill="#0f0f13" stroke="#2c2c33" stroke-width="2"/>
+<line x1="40" y1="64" x2="1160" y2="64" stroke="#2c2c33"/>
+<circle cx="72" cy="44" r="7" fill="#ef4444"/><circle cx="96" cy="44" r="7" fill="#3b82f6"/><circle cx="120" cy="44" r="7" fill="#ff4f8b"/>
+<text x="600.0" y="50.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="15" font-weight="400" fill="#a3a3ad" text-anchor="middle">tecoutes-ca — npm run partie</text>
+<text x="72.0" y="112.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="20" font-weight="700" fill="#fbbf24" text-anchor="start">$</text>
+<text x="96.0" y="112.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="20" font-weight="700" fill="#f2f2f4" text-anchor="start" textLength="168" lengthAdjust="spacingAndGlyphs">npm run partie</text>
+<rect class="cover" x="94" y="90" width="176" height="30" fill="#0f0f13"/>
+<g class="l0"><text x="96.0" y="146.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#4ade80" text-anchor="start">✓ Build terminé, le serveur écoute sur le port 4747</text></g>
+<g class="l1"><text x="96.0" y="180.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#a3a3ad" text-anchor="start">Sur ce PC</text><text x="332.0" y="180.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#f2f2f4" text-anchor="start">http://localhost:4747</text></g>
+<g class="l2"><text x="96.0" y="214.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#a3a3ad" text-anchor="start">Sur le réseau</text><text x="332.0" y="214.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="700" fill="#ff4f8b" text-anchor="start">http://quiecoute.local:4747</text></g>
+<g class="l3"><text x="332.0" y="248.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#f2f2f4" text-anchor="start">http://192.168.1.23:4747</text><text x="672.0" y="248.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#a3a3ad" text-anchor="start">(Wi-Fi)</text></g>
+<g class="j0"><circle cx="104" cy="290" r="8" fill="#ef4444"/><text x="122.0" y="296.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#f2f2f4" text-anchor="start">Lenny a rejoint</text></g>
+<g class="j1"><circle cx="404" cy="290" r="8" fill="#3b82f6"/><text x="422.0" y="296.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#f2f2f4" text-anchor="start">Hamza a rejoint</text></g>
+<g class="j2"><circle cx="704" cy="290" r="8" fill="#ff4f8b"/><text x="722.0" y="296.0" font-family="'Cascadia Code', Consolas, 'SF Mono', Menlo, monospace" font-size="19" font-weight="400" fill="#f2f2f4" text-anchor="start">Shaleena a rejoint</text></g>
+</svg>

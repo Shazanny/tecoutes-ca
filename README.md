@@ -88,17 +88,52 @@ Node 22.12 ou plus récent. Le détail (pare-feu Windows, réseau d'école, Supa
 
 ## 👥 L'équipe
 
+<img src="docs/readme/logo/shazanny-anime.svg" width="100%" alt="Shazanny : SHA de Shaleena, ZA de Hamza et NNY de Lenny se détachent des prénoms et se rejoignent, puis un S en trois couleurs se dessine.">
+
+**Shazanny**, l'orga, c'est nous trois : **SHA**leena, ham**ZA** et le**NNY**. Le S du logo est en trois
+morceaux, un par personne ([`docs/readme/logo/`](docs/readme/logo/)).
+
 <img src="docs/readme/equipe.svg" width="100%" alt="Lenny, Hamza et Shaleena, chacun avec un casque, qui battent la mesure. Lenny : metal et rock alternatif, Twenty One Pilots et Marilyn Manson. Hamza : rap et pop, Tyler, The Creator et Kendrick Lamar. Shaleena : rap FR, indie et électro, Orelsan et Cavetown.">
 
 <sub>Styles et artistes comptés dans nos propres CSV (<code>data/players/</code>). Images générées par
-<a href="docs/readme/generer_svg.py"><code>docs/readme/generer_svg.py</code></a> : police Bungee (OFL),
-icône de main de Lucide (ISC), pochettes via Deezer.</sub>
+<a href="docs/readme/generer_svg.py"><code>generer_svg.py</code></a> et <a href="docs/readme/generer_doc.py"><code>generer_doc.py</code></a>
+(dans <code>docs/readme/</code>) : polices Bungee et Fredoka (OFL), icônes Lucide (ISC) et Simple Icons (CC0),
+pochettes via Deezer. Détail et licences : <a href="docs/readme/CREDITS.md"><code>CREDITS.md</code></a>.</sub>
 
 ---
 
 # 📖 Documentation
 
+<table>
+  <tr>
+    <td align="center" width="20%"><a href="#installer-le-jeu"><img src="docs/readme/doc/icones/installer.svg" width="72" alt=""><br><b>Installer</b></a><br><sub>Node, Git, npm install</sub></td>
+    <td align="center" width="20%"><a href="#lancer-une-partie"><img src="docs/readme/doc/icones/lancer.svg" width="72" alt=""><br><b>Lancer</b></a><br><sub>npm run partie</sub></td>
+    <td align="center" width="20%"><a href="#partie-de-test-simulation"><img src="docs/readme/doc/icones/simulation.svg" width="72" alt=""><br><b>Partie de test</b></a><br><sub>toi contre des bots</sub></td>
+    <td align="center" width="20%"><a href="#mode-difficile--les-paroles"><img src="docs/readme/doc/icones/paroles.svg" width="72" alt=""><br><b>Mode difficile</b></a><br><sub>les paroles</sub></td>
+    <td align="center" width="20%"><a href="#réseau--si-les-autres-narrivent-pas-à-se-connecter"><img src="docs/readme/doc/icones/reseau.svg" width="72" alt=""><br><b>Réseau</b></a><br><sub>pare-feu, wifi</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="20%"><a href="#déroulé-et-points"><img src="docs/readme/doc/icones/deroule.svg" width="72" alt=""><br><b>Règles</b></a><br><sub>manches, points, annonces</sub></td>
+    <td align="center" width="20%"><a href="#pouces-titres-et-statistiques"><img src="docs/readme/doc/icones/pouces.svg" width="72" alt=""><br><b>Pouces et titres</b></a><br><sub>fin de partie, stats</sub></td>
+    <td align="center" width="20%"><a href="#bibliothèques-des-joueurs"><img src="docs/readme/doc/icones/bibliotheques.svg" width="72" alt=""><br><b>Bibliothèques</b></a><br><sub>CSV et formats</sub></td>
+    <td align="center" width="20%"><a href="#profils"><img src="docs/readme/doc/icones/profils.svg" width="72" alt=""><br><b>Profils</b></a><br><sub>photo, musiques</sub></td>
+    <td align="center" width="20%"><a href="#musique-deezer-sans-compte"><img src="docs/readme/doc/icones/musique.svg" width="72" alt=""><br><b>Musique</b></a><br><sub>extraits Deezer</sub></td>
+  </tr>
+  <tr>
+    <td align="center" width="20%"><a href="#supabase-facultatif"><img src="docs/readme/doc/icones/en-ligne.svg" width="72" alt=""><br><b>En ligne</b></a><br><sub>Supabase, Vercel</sub></td>
+    <td align="center" width="20%"><a href="#sauvegarde-et-migration"><img src="docs/readme/doc/icones/sauvegarde.svg" width="72" alt=""><br><b>Sauvegarde</b></a><br><sub>profils, migration</sub></td>
+    <td align="center" width="20%"><a href="#commandes"><img src="docs/readme/doc/icones/commandes.svg" width="72" alt=""><br><b>Commandes</b></a><br><sub>tout ce qu'on lance</sub></td>
+    <td align="center" width="20%"><a href="#contribuer"><img src="docs/readme/doc/icones/contribuer.svg" width="72" alt=""><br><b>Contribuer</b></a><br><sub>PR vers dev</sub></td>
+    <td align="center" width="20%"><a href="#confidentialité"><img src="docs/readme/doc/icones/confidentialite.svg" width="72" alt=""><br><b>Confidentialité</b></a><br><sub>dépôt privé</sub></td>
+  </tr>
+</table>
+
 ## Installer le jeu
+
+<img src="docs/readme/doc/installer-etapes.svg" width="100%" alt="Trois étapes : Node.js 22.12 ou plus, Git avec l'accès à l'orga Shazanny, puis git clone et npm install.">
+
+<details>
+<summary><b>Tout le détail</b> : prérequis, première installation, mise à jour</summary>
 
 Seul le PC qui fait tourner le serveur a besoin d'installer le jeu. Les autres joueurs n'ont besoin
 que d'un navigateur, connecté au même réseau.
@@ -137,8 +172,14 @@ npm install
 
 `make` réinstalle tout seul les dépendances quand elles ont changé. `lancer.cmd` ne le fait qu'au
 premier lancement : après un `git pull`, lancer `npm install` à la main.
+</details>
 
 ## Lancer une partie
+
+<img src="docs/readme/doc/terminal.svg" width="100%" alt="Un terminal lance npm run partie et affiche les adresses à donner aux autres : localhost:4747, quiecoute.local:4747 et l'adresse IP.">
+
+<details>
+<summary><b>Tout le détail</b> : créer et rejoindre un salon, joueur absent, raccourcis Windows et make</summary>
 
 ```bash
 npm run partie   # version optimisée, pour jouer
@@ -195,8 +236,14 @@ Raccourcis pour la version optimisée :
 Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
 Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
 dossier que `data/`, par exemple pour tester sans toucher aux vraies parties.
+</details>
 
 ## Partie de test (simulation)
+
+<img src="docs/readme/doc/simulation-bots.svg" width="100%" alt="Toi et cinq bots (Alice pop, Bastien rock, Chloé rap, Dylan électro, Emma R&B) qui se disent prêts puis votent.">
+
+<details>
+<summary><b>Tout le détail</b> : fausses personnes, bots, données à part, options</summary>
 
 Pour essayer le jeu seul, chercher des bugs ou tester une nouveauté sans réunir tout le monde :
 
@@ -224,8 +271,14 @@ Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes e
 Si une simulation tourne déjà sur le port, la deuxième s'arrête sans toucher à ses données.
 Il faut internet (Deezer). Ne pas lancer `make dev` en même temps : les deux utilisent le même
 dossier `.next/`.
+</details>
 
 ## Réseau : si les autres n'arrivent pas à se connecter
+
+<img src="docs/readme/doc/reseau-local.svg" width="100%" alt="Le PC serveur et les téléphones des joueurs sur le même wifi, qui ouvrent quiecoute.local:4747.">
+
+<details>
+<summary><b>Tout le détail</b> : pare-feu Windows, quiecoute.local, wifi d'école, changer de port</summary>
 
 Seul le PC qui lance le serveur est concerné.
 
@@ -246,8 +299,18 @@ Seul le PC qui lance le serveur est concerné.
   simple est alors un partage de connexion depuis un téléphone, avec tous les PC connectés dessus.
 - **Changer de port** : `PORT=5050` dans `.env.local`, puis relancer le pare-feu avec
   `powershell -ExecutionPolicy Bypass -File scripts/pare-feu.ps1 -Port 5050`.
+</details>
 
 ## Déroulé et points
+
+<img src="docs/readme/doc/deroule-manche.svg" width="100%" alt="Les cinq temps d'une manche : annonce, vote, révélation, classement, podium.">
+
+<img src="docs/readme/doc/points.svg" width="100%" alt="Bonne réponse +50, difficulté jusqu'à +50, rapidité jusqu'à +50, malus de −50 pour le propriétaire qui ne vote pas pour lui.">
+
+<img src="docs/readme/doc/annonces.svg" width="100%" alt="Les neuf annonces arcade, de la plus rare (WTF ??, 0,4 %) à la plus courante (OBVIOUS, 32 %).">
+
+<details>
+<summary><b>Tout le détail</b> : tirage, chrono, points, malus, annonces, son</summary>
 
 - **Nombre de morceaux** : l'hôte choisit le nombre de morceaux **par personne**. Tout le monde en a
   autant, même avec 1 500 titres d'un côté et 150 de l'autre. Quelqu'un qui n'a pas assez de
@@ -318,8 +381,14 @@ Seul le PC qui lance le serveur est concerné.
   serveur. Dans la même pièce, on peut choisir « Seulement chez l'hôte » pour éviter l'écho.
 - Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation : il n'est
   visible ni dans la console ni dans l'onglet réseau.
+</details>
 
 ## Bibliothèques des joueurs
+
+<img src="docs/readme/doc/import-bibliotheque.svg" width="100%" alt="De Spotify, Deezer, Apple Music ou YouTube Music à un CSV exporté avec TuneMyMusic, puis au profil et au jeu.">
+
+<details>
+<summary><b>Tout le détail</b> : fichiers, formats reconnus, ajouter quelqu'un</summary>
 
 ```
 data/persons.json            liste des personnes (id, prénom, photo)
@@ -350,8 +419,14 @@ Sinon, ajouter une ligne dans `data/persons.json` et créer son dossier dans `da
 (recherche dans le catalogue Deezer).
 
 Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans `data/fixtures/`.
+</details>
 
 ## Profils
+
+<img src="docs/readme/doc/profil-carte.svg" width="100%" alt="Une carte de profil (photo au contour de couleur, phrase d'accroche, nombre de titres, liste privée) et la zone où glisser ses CSV.">
+
+<details>
+<summary><b>Tout le détail</b> : création, profils d'origine, musiques, photo, mots de passe</summary>
 
 Chacun peut aussi créer son profil depuis le jeu, sans toucher aux fichiers : bouton **Créer mon
 profil** en haut de l'accueil.
@@ -374,8 +449,12 @@ profil** en haut de l'accueil.
 Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est
 pas versionné : copier ce dossier pour les garder en changeant de PC. Avec Supabase, ils vont dans
 les tables `accounts`, `account_files` et `account_avatars`.
+</details>
 
 ## Musique (Deezer, sans compte)
+
+<details>
+<summary><b>Tout le détail</b> : comment le jeu trouve et joue les extraits</summary>
 
 - Recherche via l'API publique Deezer, appelée par le serveur, puisqu'elle n'envoie pas
   d'en-têtes CORS.
@@ -385,8 +464,12 @@ les tables `accounts`, `account_files` et `account_avatars`.
 - Les correspondances trouvées sont mises en cache, ce qui rend les parties suivantes plus rapides.
 - Le filtre `artist:"…"` de la recherche Deezer ne renvoie plus de résultats fiables. Le jeu
   cherche donc `track:"titre" artiste`, puis en texte libre, et vérifie lui-même le titre et l'artiste.
+</details>
 
 ## Supabase (facultatif)
+
+<details>
+<summary><b>Tout le détail</b> : les quatre étapes pour jouer en ligne</summary>
 
 Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers suffit.
 
@@ -398,6 +481,7 @@ Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers 
 4. Relancer `npm run dev`. Le jeu utilise Supabase dès que ces clés sont présentes. Les
    navigateurs sont prévenus en temps réel (table `room_signals`), avec une interrogation
    lente du serveur en secours.
+</details>
 
 ## Déploiement sur Vercel (plus tard)
 
