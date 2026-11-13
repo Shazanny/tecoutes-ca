@@ -71,6 +71,10 @@ et chacun vote : *c'est dans la playlist de qui, ça ?*
 | ☁️ **En ligne** | Supabase en option (temps réel), pensé pour Vercel (serveur sans état) |
 | 🤖 **Partie de test** | `make simulation` : de fausses personnes et des bots qui votent, sans toucher aux vraies données |
 
+## 🧰 Les technos
+
+<img src="docs/readme/technos.svg" width="100%" alt="Les technos du jeu : Next.js 16 pour le site et l'API, React 19 pour l'interface, TypeScript en mode strict, Tailwind 4 pour le style, Node.js 22 ou plus pour le serveur, SQLite pour la base locale, Supabase en ligne en option, Deezer pour les extraits, Lucide pour les icônes et ESLint 9 pour la relecture.">
+
 ## 🚀 Démarrage rapide
 
 ```bash

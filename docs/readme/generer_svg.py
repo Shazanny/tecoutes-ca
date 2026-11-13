@@ -1,4 +1,5 @@
-"""Génère les images animées du README : la bannière et l'équipe (photos avec casque, notes, styles).
+"""Génère les images animées du README : la bannière, l'équipe (photos avec casque, notes, styles),
+une manche et la rangée des technos.
 
     pip install fonttools pillow
     python docs/readme/generer_svg.py
@@ -7,6 +8,7 @@
   affiché par GitHub ne peut charger ni image ni police externes.
 - Le titre est écrit avec la police du jeu (Bungee, licence OFL), convertie en tracés.
 - Les artistes les plus présents sont comptés dans data/players/<id>/*.csv.
+- Les logos des technos viennent de Simple Icons (licence CC0), version figée dans SIMPLE_ICONS.
 - Animations en CSS dans le SVG : elles tournent sur GitHub, et s'arrêtent si le lecteur a demandé
   moins d'animations (prefers-reduced-motion).
 """
@@ -685,12 +687,85 @@ def rounds_svg(font: TTFont) -> str:
 </svg>
 """
 
+# ---------------------------------------------------------------------------
+# Technos : une tuile par outil, qui saute à tour de rôle comme sur un égaliseur.
+
+SIMPLE_ICONS = "https://cdn.jsdelivr.net/npm/simple-icons@16.35.0/icons/{}.svg"
+
+# (logo Simple Icons, nom, à quoi ça sert dans le jeu, couleur). Les couleurs des marques trop sombres
+# sur fond noir (Next.js, SQLite, ESLint) sont éclaircies.
+TECHS = [
+    ("nextdotjs", "Next.js 16", "le site et l'API", "#ffffff"),
+    ("react", "React 19", "l'interface", "#61dafb"),
+    ("typescript", "TypeScript", "typé strict", "#3178c6"),
+    ("tailwindcss", "Tailwind 4", "le style", "#06b6d4"),
+    ("nodedotjs", "Node.js 22+", "le serveur", "#5fa04e"),
+    ("sqlite", "SQLite", "la base locale", "#44a8e0"),
+    ("supabase", "Supabase", "en ligne, en option", "#3fcf8e"),
+    ("deezer", "Deezer", "les extraits", "#a238ff"),
+    ("lucide", "Lucide", "les icônes", "#f56565"),
+    ("eslint", "ESLint 9", "la relecture", "#8080f2"),
+]
+
+
+def icon_path(slug: str) -> str:
+    """Tracé du logo (carré de 24 px) tiré du SVG de Simple Icons."""
+    svg = fetch(SIMPLE_ICONS.format(slug)).decode("utf-8")
+    start = svg.index(' d="') + 4
+    return svg[start : svg.index('"', start)]
+
+
+def techs_svg() -> str:
+    W, H = 1200, 214
+    slot = (W - 80) / len(TECHS)
+    tile = 84
+    beat = 0.13  # décalage entre deux tuiles, en secondes
+    cycle = 2.6
+    colors = [p["color"] for p in PEOPLE]
+    tiles = []
+    for i, (slug, name, role, color) in enumerate(TECHS):
+        cx = 40 + slot * (i + 0.5)
+        x, y = cx - tile / 2, 60
+        delay = f"animation-delay:{i * beat:.2f}s"
+        scale = 46 / 24
+        tiles.append(f"""<g>
+  <g transform="translate({cx:.1f} 44)"><path class="pop" d="{NOTE_PATHS["croche" if i % 2 else "double"]}" fill="{colors[i % 3]}" style="{delay}"/></g>
+  <g class="hop" style="{delay}">
+    <rect x="{x:.1f}" y="{y}" width="{tile}" height="{tile}" rx="20" fill="#16161a" stroke="{LINE}" stroke-width="2"/>
+    <rect class="lit" x="{x:.1f}" y="{y}" width="{tile}" height="{tile}" rx="20" fill="{color}" fill-opacity=".1" stroke="{color}" stroke-width="2.5" style="{delay}"/>
+    <path d="{icon_path(slug)}" transform="translate({cx - 23:.1f} {y + tile / 2 - 23:.1f}) scale({scale:.4f})" fill="{color}"/>
+  </g>
+  <text x="{cx:.1f}" y="{y + tile + 28}" text-anchor="middle" font-family="{FONT_STACK}" font-size="15" font-weight="700" fill="{TEXT}">{escape(name)}</text>
+  <text x="{cx:.1f}" y="{y + tile + 48}" text-anchor="middle" font-family="{FONT_STACK}" font-size="12.5" fill="{MUTED}">{escape(role)}</text>
+</g>""")
+    names = ", ".join(f"{name} ({role})" for _, name, role, _ in TECHS)
+    return f"""<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-labelledby="t d">
+<title id="t">Les technos du jeu</title>
+<desc id="d">{escape(names)}.</desc>
+<style>
+  .hop {{ transform-box: fill-box; transform-origin: center bottom; animation: hop {cycle}s ease-out infinite; }}
+  .lit {{ opacity: 0; animation: lit {cycle}s ease-out infinite; }}
+  .pop {{ transform-box: fill-box; transform-origin: center; opacity: 0; animation: pop {cycle}s ease-out infinite; }}
+  @keyframes hop {{ 0%, 22%, 100% {{ transform: none; }} 7% {{ transform: translateY(-9px) scale(1.05); }} 14% {{ transform: translateY(1px) scale(.99); }} }}
+  @keyframes lit {{ 0%, 30%, 100% {{ opacity: 0; }} 6% {{ opacity: 1; }} }}
+  @keyframes pop {{ 0% {{ opacity: 0; transform: translateY(8px) scale(.6) rotate(-10deg); }} 6% {{ opacity: 1; }}
+    30% {{ opacity: 0; transform: translateY(-14px) scale(1) rotate(12deg); }} 100% {{ opacity: 0; }} }}
+  @media (prefers-reduced-motion: reduce) {{ .hop, .lit, .pop {{ animation: none; }} }}
+</style>
+<rect width="{W}" height="{H}" rx="22" fill="{BG}"/>
+<rect x=".5" y=".5" width="{W - 1}" height="{H - 1}" rx="22" fill="none" stroke="{LINE}"/>
+{''.join(tiles)}
+</svg>
+"""
+
+
 def main() -> None:
     font = load_font()
     (OUT / "banniere.svg").write_text(banner(font), encoding="utf-8")
     (OUT / "equipe.svg").write_text(team(), encoding="utf-8")
     (OUT / "manche.svg").write_text(rounds_svg(font), encoding="utf-8")
-    for name in ("banniere.svg", "equipe.svg", "manche.svg"):
+    (OUT / "technos.svg").write_text(techs_svg(), encoding="utf-8")
+    for name in ("banniere.svg", "equipe.svg", "manche.svg", "technos.svg"):
         print(f"{name} : {(OUT / name).stat().st_size // 1024} Ko")
 
 
