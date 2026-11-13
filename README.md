@@ -322,7 +322,8 @@ Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers 
 - **Sauvegarde** : `npm run sauvegarde` (ou `make sauvegarde`) copie `data/accounts/` (profils, mots de
   passe chiffrés, photos, musiques importées, statistiques) et `data/local-db/` (parties) dans
   `sauvegardes/AAAA-MM-JJ_HHhMM/`, qui n'est pas versionné. `-- --garder 10` ne garde que les 10 plus
-  récentes. Une base SQLite éventuelle est copiée proprement, même pendant une partie. Copier ensuite
+  récentes. Une base SQLite (`data/accounts/qui-ecoute.sqlite`) est copiée proprement en un seul
+  fichier, même pendant une partie. Copier ensuite
   le dossier ailleurs (clé USB, cloud). Pour restaurer : arrêter le serveur et recopier le contenu
   d'une sauvegarde dans `data/`. `make maj` fait une sauvegarde avant chaque mise à jour.
 - **Vérifier Supabase** : `npm run verifier-supabase` compare la base en ligne à `supabase/schema.sql`

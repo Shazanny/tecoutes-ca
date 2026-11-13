@@ -39,19 +39,42 @@ function copySqlite(src, dst) {
   }
 }
 
+/** Bases SQLite et leurs fichiers de travail (journal WAL, mémoire partagée). */
+const SQLITE = /\.sqlite$/;
+const SQLITE_SIDE = /\.sqlite-(wal|shm|journal)$/;
+
+/**
+ * Copie un dossier. Les bases SQLite (dont data/accounts/qui-ecoute.sqlite) sont copiées avec
+ * VACUUM INTO, en un seul fichier cohérent même si une partie est en cours ; leurs fichiers -wal et
+ * -shm ne servent alors plus. Si VACUUM échoue (Node trop ancien), la base est copiée telle quelle.
+ */
+function copyDir(src, dst) {
+  mkdirSync(dst, { recursive: true });
+  for (const f of readdirSync(src)) {
+    const from = join(src, f);
+    const to = join(dst, f);
+    if (statSync(from).isDirectory()) copyDir(from, to);
+    else if (SQLITE.test(f)) {
+      if (!copySqlite(from, to)) {
+        cpSync(from, to);
+        for (const side of ["-wal", "-shm"]) if (existsSync(from + side)) cpSync(from + side, to + side);
+      }
+    } else if (!SQLITE_SIDE.test(f)) cpSync(from, to);
+  }
+}
+
 const copied = [];
 mkdirSync(out, { recursive: true });
 for (const name of ["accounts", "local-db"]) {
   const src = join(data, name);
   if (!existsSync(src)) continue;
-  cpSync(src, join(out, name), { recursive: true });
+  copyDir(src, join(out, name));
   copied.push(name);
 }
-// Base SQLite éventuelle (stockage local en SQLite) : copiée proprement, pas fichier par fichier.
+// Base SQLite posée directement dans data/ (anciennes versions).
 for (const f of existsSync(data) ? readdirSync(data) : []) {
-  if (!/\.sqlite$/.test(f)) continue;
-  const ok = copySqlite(join(data, f), join(out, f));
-  if (!ok) cpSync(join(data, f), join(out, f));
+  if (!SQLITE.test(f)) continue;
+  if (!copySqlite(join(data, f), join(out, f))) cpSync(join(data, f), join(out, f));
   copied.push(f);
 }
 
