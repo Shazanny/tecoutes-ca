@@ -139,6 +139,11 @@ dossier `.next/`.
 
 ## Mode difficile : les paroles
 
+<img src="docs/readme/doc/mode-paroles.svg" width="100%" alt="Mode difficile : quatre lignes de paroles (inventées pour l'exemple) arrivent une par une, le titre et l'artiste cachés par des barres rouges ; à la révélation, les mots cachés apparaissent et l'extrait part sur tous les PC.">
+
+<details>
+<summary><b>Tout le détail</b> : LRCLIB, choix des lignes, mots cachés, sans paroles</summary>
+
 À choisir dans les réglages du salon (« Mode de jeu »). Pendant le vote, pas de son : quelques lignes
 de paroles du morceau s'affichent, une par une. Le **titre et l'artiste sont cachés** (des barres
 rouges à leur place) : il faut reconnaître la chanson à son texte, puis deviner à qui elle est.
@@ -158,6 +163,7 @@ apparaissent surlignés.
 - Les points, le chrono et les annonces ne changent pas.
 - Le code : `src/lib/lyrics.ts` (LRCLIB), `src/lib/lyrics-excerpt.ts` (choix des lignes et
   masquage, testé dans `lyrics-excerpt.test.ts`), `src/components/game/Lyrics.tsx` (affichage).
+</details>
 
 ## Réseau : si les autres n'arrivent pas à se connecter
 
