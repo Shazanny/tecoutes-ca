@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
 <style>
-  .bob { transform-box: fill-box; transform-origin: center; animation: bob 3.2s ease-in-out -2.70s infinite; }
-  .ring { animation: ring 3.2s ease-in-out -2.70s infinite; }
+  .bob { transform-box: fill-box; transform-origin: center; animation: bob 3.2s ease-in-out -3.51s infinite; }
+  .ring { animation: ring 3.2s ease-in-out -3.51s infinite; }
   @keyframes bob { 0%, 100% { transform: translateY(3px) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
   @keyframes ring { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .bob, .ring { animation: none; } }

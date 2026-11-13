@@ -130,12 +130,15 @@ HUB = [
     ("installer", "hard-drive-download", PINK),
     ("lancer", "gamepad-2", BLUE),
     ("simulation", "bot", RED),
-    ("reseau", "wifi", PINK),
-    ("deroule", "trophy", BLUE),
-    ("bibliotheques", "list-music", RED),
-    ("profils", "circle-user-round", PINK),
-    ("musique", "disc-3", BLUE),
-    ("en-ligne", "cloud", RED),
+    ("paroles", "scroll-text", PINK),
+    ("reseau", "wifi", BLUE),
+    ("deroule", "trophy", RED),
+    ("pouces", "thumbs-up", PINK),
+    ("bibliotheques", "list-music", BLUE),
+    ("profils", "circle-user-round", RED),
+    ("musique", "disc-3", PINK),
+    ("en-ligne", "cloud", BLUE),
+    ("sauvegarde", "archive", RED),
     ("commandes", "terminal", PINK),
     ("contribuer", "git-pull-request", BLUE),
     ("confidentialite", "lock", RED),
@@ -758,6 +761,184 @@ def export_png(svg_path: pathlib.Path, png_path: pathlib.Path, size: int = 512) 
 
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Mode difficile : les paroles arrivent ligne par ligne, titre et mots cachés ; à la révélation, le son part.
+# Paroles inventées pour l'exemple.
+
+
+def mode_paroles() -> str:
+    W, H = 1200, 300
+    cw, size = 12, 20
+    hidden = "toujours ça"
+    lyrics = [
+        ("On roule la nuit, les vitres baissées", False),
+        ("Le son à fond, on chante ", True),
+        ("Tout le monde connaît les paroles", False),
+        ("Mais personne n'avoue écouter ", True),
+    ]
+    css = [
+        "  .bars { animation: bars 10s linear infinite; }",
+        "  @keyframes bars { 0%, 58% { opacity: 1; } 61%, 100% { opacity: 0; } }",
+        "  .words { animation: words 10s linear infinite; }",
+        "  " + appear("words", 59),
+        "  .mute { animation: mute 10s linear infinite; }",
+        "  @keyframes mute { 0%, 58% { opacity: 1; } 61%, 100% { opacity: 0; } }",
+        "  .sound { animation: sound 10s linear infinite; }",
+        "  " + appear("sound", 59),
+        "  .eq { transform-box: fill-box; transform-origin: bottom; animation: eq .8s ease-in-out infinite alternate; }",
+        "  @keyframes eq { from { transform: scaleY(.2); } to { transform: scaleY(1); } }",
+    ]
+    x0 = 76
+    bars, words = [], []
+    # En-tête : titre et artiste cachés.
+    head = [text(x0, 74, "Titre", 16, g.MUTED), text(x0 + 330, 74, "Artiste", 16, g.MUTED)]
+    for x, w, label in ((x0 + 56, 150, "Toujours ça"), (x0 + 404, 120, "Les Trois")):
+        bars.append(f'<rect x="{x}" y="56" width="{w}" height="24" rx="6" fill="{RED}"/>')
+        words.append(text(x, 75, label, 19, g.TEXT, 800))
+    body = [f'<rect x="40" y="28" width="740" height="244" rx="20" fill="{CARD}" stroke="{g.LINE}" stroke-width="2"/>'] + head
+    for k, (line, has_hidden) in enumerate(lyrics):
+        y = 130 + k * 38
+        at = 6 + k * 10
+        css += [f"  .ly{k} {{ animation: ly{k} 10s ease-out infinite; }}", "  " + appear(f"ly{k}", at, hidden="opacity: 0; transform: translateY(6px)", shown="opacity: 1; transform: none")]
+        shown = line.rstrip()  # l'espace de fin ne compte pas dans un <text> : on la laisse avant la barre
+        parts = text(x0, y, shown, size, g.TEXT, font=MONO, extra=f' textLength="{len(shown) * cw}" lengthAdjust="spacingAndGlyphs"')
+        if has_hidden:
+            hx = x0 + len(line) * cw
+            bars.append(f'<g class="ly{k}"><rect x="{hx}" y="{y - 17}" width="{len(hidden) * cw}" height="22" rx="5" fill="{RED}"/></g>')
+            words.append(
+                f'<rect x="{hx - 4}" y="{y - 19}" width="{len(hidden) * cw + 8}" height="26" rx="6" fill="{PINK}" fill-opacity=".25"/>'
+                + text(hx, y, hidden, size, PINK, 800, font=MONO, extra=f' textLength="{len(hidden) * cw}" lengthAdjust="spacingAndGlyphs"')
+            )
+        body.append(f'<g class="ly{k}">{parts}</g>')
+    body.append(f'<g class="bars">{"".join(bars)}</g>')
+    body.append(f'<g class="words">{"".join(words)}</g>')
+    # À droite : pas de son pendant le vote, puis l'extrait à la révélation.
+    body.append(f'<rect x="810" y="28" width="350" height="244" rx="20" fill="{CARD}" stroke="{g.LINE}" stroke-width="2"/>')
+    body.append(f'<g class="mute">{icon("volume-x", 985, 118, 64, g.MUTED, 1.8)}{text(985, 196, "pas de son pendant le vote", 17, g.MUTED, anchor="middle")}'
+                f'{text(985, 222, "lis, devine le titre, puis à qui", 15, g.MUTED, anchor="middle")}</g>')
+    eq = "".join(
+        f'<rect class="eq" x="{905 + i * 16}" y="{88}" width="10" height="56" rx="3" fill="{[PINK, BLUE, RED][i % 3]}" style="animation-delay:{-i * 0.13:.2f}s"/>'
+        for i in range(11)
+    )
+    body.append(f'<g class="sound">{eq}{text(985, 196, "révélation : l’extrait part", 17, g.TEXT, 700, "middle")}'
+                f'{text(985, 222, "sur tous les PC en même temps", 15, g.MUTED, anchor="middle")}</g>')
+    return frame(
+        W, H, "Mode difficile : les paroles",
+        "Quatre lignes de paroles (inventées pour l'exemple) arrivent une par une ; le titre, l'artiste et les mots du titre sont cachés par des barres rouges. Pas de son pendant le vote ; à la révélation, les mots cachés apparaissent et l'extrait part sur tous les PC.",
+        "\n".join(css), "\n".join(body), ".bars, .mute { opacity: 0; }",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Pouces, titres et statistiques : trois panneaux.
+
+TITLES = [
+    ("🎧", "Oreille absolue", "le plus de bonnes réponses"),
+    ("⚡", "L'éclair", "les réponses les plus rapides"),
+    ("💎", "Meilleurs goûts", "le plus de pouces en l'air reçus"),
+    ("🚽", "Goûts de chiotte", "le pire bilan de pouces"),
+    ("🕵️", "Mystère ambulant", "ses morceaux, personne ne les trouve"),
+]
+
+
+def pouces_titres() -> str:
+    W, H = 1200, 300
+    css, body = [], []
+    panels = [(40, 340, "Ce son, t'en penses quoi ?"), (400, 400, "Titres de fin de partie"), (820, 340, "Mes stats : styles de mes morceaux")]
+    for x, w, label in panels:
+        body.append(f'<rect x="{x}" y="28" width="{w}" height="244" rx="20" fill="{CARD}" stroke="{g.LINE}" stroke-width="2"/>')
+        body.append(text(x + w / 2, 62, label, 16, g.MUTED, 700, "middle"))
+    # Pouces : les compteurs montent (3 en l'air, 1 vers le bas).
+    for side, (ic, color, cx, n) in enumerate((("thumbs-up", GREEN, 140, 3), ("thumbs-down", RED, 280, 1))):
+        css += [f"  .th{side} {{ transform-box: fill-box; transform-origin: center; animation: th{side} 10s ease-out infinite; }}"]
+        hits = [8 + k * 9 for k in range(n)] if side == 0 else [22]
+        frames = " ".join(f"{h}% {{ transform: none; }} {h + 1.5}% {{ transform: scale(1.25) rotate({-12 if side == 0 else 12}deg); }} {h + 4}% {{ transform: none; }}" for h in hits)
+        css.append(f"  @keyframes th{side} {{ {frames} }}")
+        body.append(f'<g class="th{side}"><circle cx="{cx}" cy="150" r="46" fill="{color}" fill-opacity=".12" stroke="{color}" stroke-width="2.5"/>{icon(ic, cx, 150, 44, color, 2)}</g>')
+        for k in range(n + 1):
+            start = 0 if k == 0 else hits[k - 1] + 1.5
+            stop = hits[k] + 1.5 if k < n else 95
+            name = f"c{side}{k}"
+            if k == n:
+                css += [f"  .{name} {{ animation: {name} 10s linear infinite; }}", f"  @keyframes {name} {{ 0%, {start - 0.01:.2f}% {{ opacity: 0; }} {start:.2f}%, 95% {{ opacity: 1; }} 100% {{ opacity: 0; }} }}"]
+            else:
+                css += [f"  .{name} {{ opacity: 0; animation: {name} 10s linear infinite; }}", f"  @keyframes {name} {{ 0%, {stop - 0.01:.2f}% {{ opacity: {1 if k == 0 or start <= 0 else 0}; }} {stop:.2f}%, 100% {{ opacity: 0; }} }}" if k == 0 else
+                        f"  @keyframes {name} {{ 0%, {start - 0.01:.2f}% {{ opacity: 0; }} {start:.2f}%, {stop - 0.01:.2f}% {{ opacity: 1; }} {stop:.2f}%, 100% {{ opacity: 0; }} }}"]
+            body.append(f'<g class="{name}">{text(cx, 236, str(k), 30, g.TEXT, 800, "middle")}</g>')
+    # Titres : un par un, chacun claque au centre du panneau.
+    for k, (emoji, name, rule) in enumerate(TITLES):
+        start = 4 + k * 18.5
+        css += [
+            f"  .ti{k} {{ transform-box: fill-box; transform-origin: center; animation: ti{k} 10s ease-out infinite; }}",
+            "  " + window(f"ti{k}", start, start + 15, "opacity: 0; transform: scale(.5) rotate(-8deg)", "opacity: 1; transform: none", dur=2.5),
+        ]
+        color = [BLUE, YELLOW, CYAN, "#84cc16", VIOLET][k]
+        body.append(f'<g class="ti{k}"><text x="600" y="150" font-size="64" text-anchor="middle">{emoji}</text>'
+                    f'{text(600, 206, name, 28, color, 800, "middle")}{text(600, 236, rule, 15, g.MUTED, anchor="middle")}</g>')
+    # Stats : barres des styles qui se remplissent.
+    genres = [("Rap/Hip Hop", 38, PINK), ("Pop", 21, BLUE), ("Rock", 14, RED), ("Électro", 9, CYAN), ("R&B", 7, VIOLET)]
+    for k, (label, pct, color) in enumerate(genres):
+        y = 96 + k * 34
+        css += [
+            f"  .gb{k} {{ transform-box: fill-box; transform-origin: left center; animation: gb{k} 10s cubic-bezier(.2,.8,.2,1) infinite; }}",
+            "  " + appear(f"gb{k}", 6 + k * 4, hidden="transform: scaleX(0)", shown="transform: none", dur=8),
+        ]
+        body.append(text(850, y + 5, label, 15, g.TEXT))
+        body.append(f'<rect x="950" y="{y - 9}" width="146" height="18" rx="9" fill="#202027"/>')
+        body.append(f'<g class="gb{k}"><rect x="950" y="{y - 9}" width="{146 * pct / 40:.1f}" height="18" rx="9" fill="{color}"/></g>')
+        body.append(text(1140, y + 5, f"{pct} %", 13, g.MUTED, anchor="end", font=MONO))
+    return frame(
+        W, H, "Pouces, titres et statistiques",
+        "Les pouces en l'air et vers le bas sur un morceau ; les titres de fin de partie un par un (Oreille absolue, L'éclair, Meilleurs goûts, Goûts de chiotte, Mystère ambulant) ; les styles de ses morceaux dans Mes stats (exemple).",
+        "\n".join(css), "\n".join(body), ".ti1, .ti2, .ti3, .ti4 { opacity: 0; }",
+    )
+
+
+# ---------------------------------------------------------------------------
+# Sauvegarde : data/accounts copié dans sauvegardes/<date>, puis ailleurs (clé USB, cloud).
+
+
+def sauvegarde() -> str:
+    W, H = 1200, 290
+    xs = [170, 600, 1030]
+    cy = 112
+    css = ["  .flow { animation: flow 1s linear infinite; }", "  @keyframes flow { to { stroke-dashoffset: -12; } }"]
+    body = [
+        icon("folder-lock", xs[0], cy, 96, PINK, 1.6),
+        text(xs[0], cy + 80, "data/accounts/", 18, g.TEXT, 700, "middle", font=MONO),
+        text(xs[0], cy + 104, "profils, photos, stats, base SQLite", 15, g.MUTED, anchor="middle"),
+        icon("archive", xs[1], cy, 96, BLUE, 1.6),
+        text(xs[1], cy + 80, "sauvegardes/2026-11-13_20h00/", 18, g.TEXT, 700, "middle", font=MONO),
+        text(xs[1], cy + 104, "npm run sauvegarde  ·  --garder 10", 15, g.MUTED, anchor="middle", font=MONO),
+        icon("usb", xs[2] - 44, cy, 72, RED, 1.8),
+        icon("cloud-upload", xs[2] + 44, cy, 72, RED, 1.8),
+        text(xs[2], cy + 80, "et ailleurs", 18, g.TEXT, 700, "middle"),
+        text(xs[2], cy + 104, "clé USB, cloud", 15, g.MUTED, anchor="middle"),
+    ]
+    for k, (a, b) in enumerate(((xs[0] + 70, xs[1] - 74), (xs[1] + 74, xs[2] - 96))):
+        body.append(f'<path class="flow" d="M{a} {cy}H{b - 8}" stroke="{g.MUTED}" stroke-width="3" stroke-dasharray="4 8" stroke-linecap="round"/>')
+        body.append(f'<path d="M{b - 12} {cy - 8}l8 8l-8 8" fill="none" stroke="{g.MUTED}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+        for j in range(3):
+            name = f"f{k}{j}"
+            css += [
+                f"  .{name} {{ animation: {name} 3s ease-in-out {-(j * 1.0 + k * 0.5):.1f}s infinite; }}",
+                f"  @keyframes {name} {{ 0% {{ transform: translate({a}px, {cy - 30}px); opacity: 0; }} 15%, 80% {{ opacity: 1; }} "
+                f"100% {{ transform: translate({b - 30}px, {cy - 30}px); opacity: 0; }} }}",
+            ]
+            body.append(f'<g class="pk"><g class="{name}">{icon("file", 15, 15, 30, [PINK, BLUE, RED][j], 1.8)}</g></g>')
+    chips = [("make maj fait une sauvegarde avant", "refresh-cw", BLUE), ("npm run verifier-supabase", "database", GREEN), ("npm run migrer-bibliotheques", "list-music", PINK)]
+    widths = [len(c[0]) * 16 * 0.53 + 58 for c in chips]
+    x = (W - sum(widths) - 2 * 18) / 2
+    for (label, ic, c), w in zip(chips, widths):
+        svg, _ = chip(x + w / 2, 258, label, ic, c)
+        body.append(svg)
+        x += w + 18
+    return frame(
+        W, H, "Sauvegarde et migration",
+        "npm run sauvegarde copie data/accounts (profils, photos, stats, base SQLite) dans sauvegardes/ avec la date, à recopier ensuite sur une clé USB ou dans le cloud. make maj sauvegarde avant chaque mise à jour.",
+        "\n".join(css), "\n".join(body), ".pk { display: none; }",
+    )
+
 
 def main() -> None:
     DOC.mkdir(parents=True, exist_ok=True)
@@ -774,6 +955,9 @@ def main() -> None:
         DOC / "annonces.svg": annonces(bungee),
         DOC / "import-bibliotheque.svg": bibliotheques(),
         DOC / "profil-carte.svg": profils(),
+        DOC / "mode-paroles.svg": mode_paroles(),
+        DOC / "pouces-titres.svg": pouces_titres(),
+        DOC / "sauvegarde.svg": sauvegarde(),
         LOGO / "shazanny.svg": logo_square(),
         LOGO / "shazanny-transparent.svg": logo_square(transparent=True),
         LOGO / "shazanny-horizontal.svg": logo_horizontal(fredoka),

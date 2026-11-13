@@ -105,22 +105,25 @@ pochettes via Deezer.</sub>
 
 <table>
   <tr>
-    <td align="center" width="25%"><a href="#installer-le-jeu"><img src="docs/readme/doc/icones/installer.svg" width="72" alt=""><br><b>Installer</b></a><br><sub>Node, Git, npm install</sub></td>
-    <td align="center" width="25%"><a href="#lancer-une-partie"><img src="docs/readme/doc/icones/lancer.svg" width="72" alt=""><br><b>Lancer</b></a><br><sub>npm run partie</sub></td>
-    <td align="center" width="25%"><a href="#partie-de-test-simulation"><img src="docs/readme/doc/icones/simulation.svg" width="72" alt=""><br><b>Partie de test</b></a><br><sub>toi contre des bots</sub></td>
-    <td align="center" width="25%"><a href="#réseau--si-les-autres-narrivent-pas-à-se-connecter"><img src="docs/readme/doc/icones/reseau.svg" width="72" alt=""><br><b>Réseau</b></a><br><sub>pare-feu, wifi</sub></td>
+    <td align="center" width="20%"><a href="#installer-le-jeu"><img src="docs/readme/doc/icones/installer.svg" width="72" alt=""><br><b>Installer</b></a><br><sub>Node, Git, npm install</sub></td>
+    <td align="center" width="20%"><a href="#lancer-une-partie"><img src="docs/readme/doc/icones/lancer.svg" width="72" alt=""><br><b>Lancer</b></a><br><sub>npm run partie</sub></td>
+    <td align="center" width="20%"><a href="#partie-de-test-simulation"><img src="docs/readme/doc/icones/simulation.svg" width="72" alt=""><br><b>Partie de test</b></a><br><sub>toi contre des bots</sub></td>
+    <td align="center" width="20%"><a href="#mode-difficile--les-paroles"><img src="docs/readme/doc/icones/paroles.svg" width="72" alt=""><br><b>Mode difficile</b></a><br><sub>les paroles</sub></td>
+    <td align="center" width="20%"><a href="#réseau--si-les-autres-narrivent-pas-à-se-connecter"><img src="docs/readme/doc/icones/reseau.svg" width="72" alt=""><br><b>Réseau</b></a><br><sub>pare-feu, wifi</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><a href="#déroulé-et-points"><img src="docs/readme/doc/icones/deroule.svg" width="72" alt=""><br><b>Règles</b></a><br><sub>manches, points, annonces</sub></td>
-    <td align="center" width="25%"><a href="#bibliothèques-des-joueurs"><img src="docs/readme/doc/icones/bibliotheques.svg" width="72" alt=""><br><b>Bibliothèques</b></a><br><sub>CSV et formats</sub></td>
-    <td align="center" width="25%"><a href="#profils"><img src="docs/readme/doc/icones/profils.svg" width="72" alt=""><br><b>Profils</b></a><br><sub>photo, musiques, stats</sub></td>
-    <td align="center" width="25%"><a href="#musique-deezer-sans-compte"><img src="docs/readme/doc/icones/musique.svg" width="72" alt=""><br><b>Musique</b></a><br><sub>extraits Deezer</sub></td>
+    <td align="center" width="20%"><a href="#déroulé-et-points"><img src="docs/readme/doc/icones/deroule.svg" width="72" alt=""><br><b>Règles</b></a><br><sub>manches, points, annonces</sub></td>
+    <td align="center" width="20%"><a href="#pouces-titres-et-statistiques"><img src="docs/readme/doc/icones/pouces.svg" width="72" alt=""><br><b>Pouces et titres</b></a><br><sub>fin de partie, stats</sub></td>
+    <td align="center" width="20%"><a href="#bibliothèques-des-joueurs"><img src="docs/readme/doc/icones/bibliotheques.svg" width="72" alt=""><br><b>Bibliothèques</b></a><br><sub>CSV et formats</sub></td>
+    <td align="center" width="20%"><a href="#profils"><img src="docs/readme/doc/icones/profils.svg" width="72" alt=""><br><b>Profils</b></a><br><sub>photo, musiques</sub></td>
+    <td align="center" width="20%"><a href="#musique-deezer-sans-compte"><img src="docs/readme/doc/icones/musique.svg" width="72" alt=""><br><b>Musique</b></a><br><sub>extraits Deezer</sub></td>
   </tr>
   <tr>
-    <td align="center" width="25%"><a href="#supabase-facultatif"><img src="docs/readme/doc/icones/en-ligne.svg" width="72" alt=""><br><b>En ligne</b></a><br><sub>Supabase, Vercel</sub></td>
-    <td align="center" width="25%"><a href="#commandes"><img src="docs/readme/doc/icones/commandes.svg" width="72" alt=""><br><b>Commandes</b></a><br><sub>tout ce qu'on lance</sub></td>
-    <td align="center" width="25%"><a href="#contribuer"><img src="docs/readme/doc/icones/contribuer.svg" width="72" alt=""><br><b>Contribuer</b></a><br><sub>PR vers dev</sub></td>
-    <td align="center" width="25%"><a href="#confidentialité"><img src="docs/readme/doc/icones/confidentialite.svg" width="72" alt=""><br><b>Confidentialité</b></a><br><sub>dépôt privé</sub></td>
+    <td align="center" width="20%"><a href="#supabase-facultatif"><img src="docs/readme/doc/icones/en-ligne.svg" width="72" alt=""><br><b>En ligne</b></a><br><sub>Supabase, Vercel</sub></td>
+    <td align="center" width="20%"><a href="#sauvegarde-et-migration"><img src="docs/readme/doc/icones/sauvegarde.svg" width="72" alt=""><br><b>Sauvegarde</b></a><br><sub>profils, migration</sub></td>
+    <td align="center" width="20%"><a href="#commandes"><img src="docs/readme/doc/icones/commandes.svg" width="72" alt=""><br><b>Commandes</b></a><br><sub>tout ce qu'on lance</sub></td>
+    <td align="center" width="20%"><a href="#contribuer"><img src="docs/readme/doc/icones/contribuer.svg" width="72" alt=""><br><b>Contribuer</b></a><br><sub>PR vers dev</sub></td>
+    <td align="center" width="20%"><a href="#confidentialité"><img src="docs/readme/doc/icones/confidentialite.svg" width="72" alt=""><br><b>Confidentialité</b></a><br><sub>dépôt privé</sub></td>
   </tr>
 </table>
 
