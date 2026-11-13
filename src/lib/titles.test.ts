@@ -120,3 +120,47 @@ describe("titres de fin de partie", () => {
     assert.deepEqual(computeTitles({ players, tracks: [], votes: [], ratings: [] }), []);
   });
 });
+
+describe("titres selon le mode de jeu", () => {
+  // Deux joueurs sur quatre trouvent tout, un se trompe souvent, un ne reconnaît pas ses morceaux.
+  const players = ["a", "b", "c", "d"].map((p) => ({ id: p, personId: p }));
+  const tracks = Array.from({ length: 6 }, (_, k) => ({ id: `t${k}`, owners: [["a", "b", "c", "d"][k % 4]] }));
+  const votes = tracks.flatMap((t) =>
+    players.map((p) => ({
+      trackId: t.id,
+      playerId: p.id,
+      // a trouve tout ; d se trompe (même sur ses morceaux) ; b et c trouvent la moitié.
+      votedPerson: p.id === "a" ? t.owners[0] : p.id === "d" ? (t.owners[0] === "a" ? "b" : "a") : Number(t.id.slice(1)) % 2 ? t.owners[0] : "d",
+      ms: p.id === "a" ? 2_000 : 9_000,
+    })),
+  );
+  const input: TitleInput = { players, tracks, votes, ratings: [] };
+  const ids = (mode?: "audio" | "lyrics" | "cover") => computeTitles(input, mode).map((t) => t.id);
+
+  test("mode classique : les titres d'origine", () => {
+    const got = ids();
+    for (const id of ["oreille", "eclair", "aveugle", "amnesique"] as TitleId[]) assert.ok(got.includes(id), id);
+  });
+
+  test("mode paroles : Roi du karaoké, Lecture rapide, Chanteur en yaourt, Trou de mémoire", () => {
+    const got = ids("lyrics");
+    assert.deepEqual(
+      got.filter((id) => ["parolier", "lecture", "yaourt", "trou"].includes(id)).sort(),
+      ["lecture", "parolier", "trou", "yaourt"],
+    );
+    for (const id of ["oreille", "eclair", "aveugle", "amnesique"]) assert.ok(!got.includes(id as TitleId), id);
+  });
+
+  test("mode pochette : Œil de lynx, Coup d'œil, Myope, Pochette surprise", () => {
+    const titles = computeTitles(input, "cover");
+    assert.deepEqual(
+      titles.map((t) => t.id).filter((id) => ["lynx", "coupdoeil", "myope", "pochette"].includes(id)).sort(),
+      ["coupdoeil", "lynx", "myope", "pochette"],
+    );
+    // Mêmes gagnants que le titre d'origine, phrase adaptée.
+    const classic = computeTitles(input);
+    assert.deepEqual(titles.find((t) => t.id === "lynx")!.playerIds, classic.find((t) => t.id === "oreille")!.playerIds);
+    assert.match(titles.find((t) => t.id === "pochette")!.line, /la pochette de/);
+  });
+});
+

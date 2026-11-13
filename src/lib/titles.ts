@@ -1,9 +1,17 @@
 // Titres de fin de partie (« Oreille absolue », « Goûts de chiotte »…), calculés d'après les votes
-// et les pouces. Sans dépendance serveur : le calcul est testé dans titles.test.ts.
+// et les pouces. Les titres liés à l'écoute changent avec le mode de jeu : en mode paroles, l'Oreille
+// absolue devient le Roi du karaoké ; en mode pochette, l'Œil de lynx.
+// Sans dépendance serveur : le calcul est testé dans titles.test.ts.
 
 import type { CalloutTone } from "./callouts";
+import type { GameMode } from "./types";
 
-export type TitleId = "oreille" | "eclair" | "gouts" | "chiotte" | "livre" | "mystere" | "amnesique" | "fan" | "hater" | "aveugle";
+export type TitleId =
+  | "oreille" | "eclair" | "gouts" | "chiotte" | "livre" | "mystere" | "amnesique" | "fan" | "hater" | "aveugle"
+  // Mode paroles
+  | "parolier" | "lecture" | "yaourt" | "trou"
+  // Mode pochette
+  | "lynx" | "coupdoeil" | "myope" | "pochette";
 
 export type GameTitle = {
   id: TitleId;
@@ -37,6 +45,20 @@ export const TITLES: Record<TitleId, { emoji: string; name: string; tone: Callou
   aveugle: { emoji: "🙈", name: "À côté de la plaque", tone: "red" },
   fan: { emoji: "🥰", name: "Bon public", tone: "pink" },
   hater: { emoji: "🧐", name: "Critique impitoyable", tone: "pink" },
+  parolier: { emoji: "🎤", name: "Roi du karaoké", tone: "gold" },
+  lecture: { emoji: "📜", name: "Lecture rapide", tone: "cyan" },
+  yaourt: { emoji: "🥣", name: "Chanteur en yaourt", tone: "red" },
+  trou: { emoji: "🕳️", name: "Trou de mémoire", tone: "red" },
+  lynx: { emoji: "👁️", name: "Œil de lynx", tone: "gold" },
+  coupdoeil: { emoji: "📸", name: "Coup d'œil", tone: "cyan" },
+  myope: { emoji: "👓", name: "Myope", tone: "red" },
+  pochette: { emoji: "🎁", name: "Pochette surprise", tone: "purple" },
+};
+
+/** Les titres liés à l'écoute, remplacés selon le mode (les goûts et les pouces restent les mêmes). */
+const BY_MODE: Partial<Record<GameMode, Partial<Record<TitleId, TitleId>>>> = {
+  lyrics: { oreille: "parolier", eclair: "lecture", aveugle: "yaourt", amnesique: "trou" },
+  cover: { oreille: "lynx", eclair: "coupdoeil", aveugle: "myope", amnesique: "pochette" },
 };
 
 const plural = (n: number, word: string, many = `${word}s`) => `${n} ${Math.abs(n) > 1 ? many : word}`;
@@ -49,7 +71,7 @@ function best(values: Map<string, number>, lowest = false): { ids: string[]; val
   return { ids: [...values].filter(([, v]) => v === top).map(([id]) => id), value: top };
 }
 
-export function computeTitles(input: TitleInput): GameTitle[] {
+export function computeTitles(input: TitleInput, mode: GameMode = "audio"): GameTitle[] {
   const { players, tracks, votes, ratings } = input;
   const trackById = new Map(tracks.map((t) => [t.id, t]));
   const personOf = new Map(players.map((p) => [p.id, p.personId]));
@@ -61,7 +83,8 @@ export function computeTitles(input: TitleInput): GameTitle[] {
   const out: GameTitle[] = [];
   // Un titre que plus de la moitié des joueurs partagent ne distingue personne : il n'est pas décerné.
   const crowd = Math.max(1, Math.floor(players.length / 2));
-  const give = (id: TitleId, ids: string[], line: string) => {
+  const give = (base: TitleId, ids: string[], line: string) => {
+    const id = BY_MODE[mode]?.[base] ?? base;
     if (ids.length <= crowd) out.push({ id, ...TITLES[id], line, playerIds: ids });
   };
 
@@ -106,7 +129,10 @@ export function computeTitles(input: TitleInput): GameTitle[] {
   // Amnésique : le plus de morceaux à soi pas reconnus (vote pour quelqu'un d'autre, ou pas de vote).
   const lost = count((id) => votes.filter((v) => v.playerId === id && isOwner(id, v.trackId) && v.votedPerson !== personOf.get(id)).length);
   const amnesic = best(lost);
-  if (amnesic && amnesic.value > 0) give("amnesique", amnesic.ids, `N'a pas reconnu ${plural(amnesic.value, "de ses morceaux", "de ses morceaux")}`);
+  if (amnesic && amnesic.value > 0) {
+    const what = mode === "lyrics" ? "les paroles de" : mode === "cover" ? "la pochette de" : "";
+    give("amnesique", amnesic.ids, `N'a pas reconnu ${what ? `${what} ` : ""}${plural(amnesic.value, "de ses morceaux", "de ses morceaux")}`);
+  }
 
   // À côté de la plaque : le plus de mauvaises réponses (au moins 3).
   const wrong = count((id) => real.filter((v) => v.playerId === id && !isRight(v)).length);

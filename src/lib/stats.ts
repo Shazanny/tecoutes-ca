@@ -71,6 +71,8 @@ export function applyGame(previous: PersonStats[], game: FinishedGame, titles: G
       else s.dislikes += 1;
     }
 
+    // Voulu : un titre de mode (Roi du karaoké, Œil de lynx…) est compté à part de celui qu'il
+    // remplace (Oreille absolue) ; chacun a son nom et sa mise en scène, c'est une collection.
     for (const title of titles) if (title.playerIds.includes(player.id)) bump(s.titles, title.id);
     s.updated_at = now;
     out.push(s);
