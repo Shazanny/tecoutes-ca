@@ -8,31 +8,24 @@ marches, rangées par priorité. Chaque point dit **quoi**, **pourquoi**, et **o
 > Légende : 🔴 à faire vite · 🟠 utile bientôt · 🟢 quand il y a le temps
 
 **Où on en est (13 novembre 2026).** Tous les points 🔴 et 🟠 ont une PR ouverte (case cochée, avec son
-numéro), sauf ceux qui se font à la main : publier la CI (il faut le droit `workflow`), relancer le
-schéma Supabase et fusionner les PR de Dependabot. Une case cochée devient « fait » quand sa PR est
+numéro), sauf ceux qui se font à la main : relancer le schéma Supabase et fusionner les PR de
+Dependabot. Une case cochée devient « fait » quand sa PR est
 fusionnée.
 
 ## 1. CI
 
-- [ ] 🔴 **Ajouter les tests unitaires à la CI.** `npm test` existe depuis #33 (67 tests une fois toutes les
-  PR fusionnées) mais la CI ne le lance pas : aucun token sans le droit `workflow` ne peut modifier
-  `.github/workflows/`. Copier [`docs/ci/verifications.yml`](ci/verifications.yml) à la place de
-  `.github/workflows/verifications.yml`. Ce fichier ajoute aussi les trois points suivants. **→ Prêt dans [`docs/ci/`](ci/), à publier (voir « Publier la CI » plus bas).**
-- [ ] 🔴 **Refuser une PR qui vise `main` par erreur.** La règle « PR vers `dev` » est écrite dans
+- [x] 🔴 **Ajouter les tests unitaires à la CI.** `npm test` existe depuis #33 mais la CI ne le lançait
+  pas. `.github/workflows/verifications.yml` lance maintenant `npm test` et `npm run test:moteur`, et
+  ajoute les trois points suivants. **→ `.github/workflows/verifications.yml`.**
+- [x] 🔴 **Refuser une PR qui vise `main` par erreur.** La règle « PR vers `dev` » est écrite dans
   CONTRIBUTING, mais rien ne la vérifie (la protection de branches est payante pour un dépôt privé
-  d'organisation). Un petit job qui échoue si `base = main` et `head ≠ dev` coûte deux secondes de CI. **→ Prêt dans [`docs/ci/`](ci/), à publier (voir « Publier la CI » plus bas).**
-- [ ] 🟠 **Garder le cache de build de Next** (`.next/cache`) entre deux exécutions : le build est la
-  partie la plus lente, et le cache l'accélère nettement dès la 2e PR. **→ Prêt dans [`docs/ci/`](ci/), à publier (voir « Publier la CI » plus bas).**
-- [ ] 🟠 **Tester sur la version minimale et sur celle qu'on utilise.** `package.json` demande Node ≥ 22.12,
+  d'organisation). Un petit job qui échoue si `base = main` et `head ≠ dev` coûte deux secondes de CI. **→ `.github/workflows/verifications.yml`.**
+- [x] 🟠 **Garder le cache de build de Next** (`.next/cache`) entre deux exécutions : le build est la
+  partie la plus lente, et le cache l'accélère nettement dès la 2e PR. **→ `.github/workflows/verifications.yml`.**
+- [x] 🟠 **Tester sur la version minimale et sur celle qu'on utilise.** `package.json` demande Node ≥ 22.12,
   mais on joue sur Node 24. Une matrice `[22.12, 24]` attrape les surprises dans les deux sens (sur
   22.12, `node:sqlite` n'existe pas sans option : la CI y teste le stockage par fichiers, et SQLite sur 24). Elle double
-  les minutes de CI, à garder seulement si le quota gratuit suit. **→ Prêt dans [`docs/ci/`](ci/), à publier (voir « Publier la CI » plus bas).**
-
-**Publier la CI.** Les deux fichiers de [`docs/ci/`](ci/) remplacent `.github/workflows/verifications.yml`
-et ajoutent `.github/workflows/version.yml`. Il faut un compte avec le droit `workflow` :
-`gh auth refresh -h github.com -s workflow`, puis copier les fichiers dans `.github/workflows/` sur une
-branche et ouvrir la PR vers `dev`. Les étapes `npm test` et `test:moteur` ont `--if-present` : la CI
-reste verte même si elle est fusionnée avant #33 et #46.
+  les minutes de CI, à garder seulement si le quota gratuit suit. **→ `.github/workflows/verifications.yml`.**
 
 - [ ] 🟢 **Une partie de test automatique chaque nuit** : un job planifié (chaque nuit) qui lance
   `make simulation` et joue une partie avec Playwright (voir la section Tests). Pas sur chaque PR :
@@ -43,9 +36,9 @@ reste verte même si elle est fusionnée avant #33 et #46.
 Le jeu tourne sur le PC de l'un d'entre nous, la « mise en prod » c'est donc `git pull` + `npm install` +
 `npm run partie`. Ce qui aiderait :
 
-- [ ] 🟠 **Une version GitHub à chaque fusion `dev → main`**, avec les notes générées à partir des titres
-  des PR (qui sont déjà très parlants). Proposition : [`docs/ci/version.yml`](ci/version.yml). Une version
-  datée (`v2026.11.13`) donne aussi un repère : « on joue sur quelle version ? ». **→ Prêt dans [`docs/ci/`](ci/), à publier (voir « Publier la CI » plus haut).**
+- [x] 🟠 **Une version GitHub à chaque fusion `dev → main`**, avec les notes générées à partir des titres
+  des PR (qui sont déjà très parlants). Une version
+  datée (`v2026.11.13`) donne aussi un repère : « on joue sur quelle version ? ». **→ `.github/workflows/version.yml`.**
 - [x] 🟠 **`make maj` (et `mettre-a-jour.cmd`)** : `git switch main && git pull && npm ci && npm run build`,
   pour que n'importe qui puisse mettre à jour le PC serveur sans connaître git. **→ #45.**
 - [ ] 🟢 **Héberger le jeu sur une machine allumée en permanence** (un petit serveur Linux, ou un vieux PC),

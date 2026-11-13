@@ -645,7 +645,7 @@ des morceaux est découpée en étapes de quelques secondes.
 
 ## Contribuer
 
-Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des CSV, build). Les PR des
+Tout passe par une pull request, vérifiée par la CI (lint, types, tests unitaires, tests du moteur, lecture des CSV et build, sur Node 22.12 et 24 ; une PR vers `main` qui ne vient pas de `dev` est refusée). Les PR des
 contributeurs vont **obligatoirement vers `dev`**. `main` (branche par défaut) est la version stable :
 seuls les relecteurs (Lenny, Hamza, Shaleena) y fusionnent `dev` quand c'est prêt.
 Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).

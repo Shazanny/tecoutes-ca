@@ -45,6 +45,7 @@ dans le README.
    npm run lint
    npm run typecheck
    npm test              # tests unitaires (points, annonces, titres…)
+   npm run test:moteur   # parties complètes, sans réseau (faux Deezer)
    npm run test:import
    npm run build
    ```
