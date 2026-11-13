@@ -9,6 +9,7 @@
 <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white">
 <img alt="Deezer" src="https://img.shields.io/badge/Extraits-Deezer-a238ff?style=for-the-badge&logo=deezer&logoColor=white">
 <img alt="Supabase facultatif" src="https://img.shields.io/badge/Supabase-facultatif-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white">
+<a href="#licence"><img alt="Code sous licence MIT" src="https://img.shields.io/badge/Code-MIT-f2f2f4?style=for-the-badge"></a>
 
 **Un blind test entre amis où on ne devine pas le titre : on devine *à qui il est*.**<br>
 Le jeu pioche dans vos vraies bibliothèques (Spotify, Deezer, Apple Music, YouTube Music), fait écouter 30 secondes,
@@ -673,3 +674,23 @@ Les pistes pour la suite (CI, livraison, code, tests, données) sont dans
 ## Confidentialité
 
 Le dépôt contient les bibliothèques des joueurs : il doit rester **privé**.
+
+## Licence
+
+Le **code** est sous licence [MIT](LICENSE) : chacun peut le reprendre, le modifier et le partager, à
+condition de garder la mention de licence.
+
+Ne sont **pas** couverts par cette licence, et restent à leurs propriétaires :
+
+- les bibliothèques des joueurs (`data/players/`) et la liste des joueurs (`data/persons.json`) : ce sont
+  des données personnelles ;
+- les photos des joueurs (`public/avatars/`) ;
+- le **logo Shazanny** (`docs/readme/logo/`), qui reste l'identité de l'orga ;
+- les images du README (le reste de `docs/readme/` : SVG, captures), qui contiennent nos photos, des
+  pochettes d'album appartenant à leurs ayants droit et des icônes sous leur propre licence (voir
+  [`docs/readme/CREDITS.md`](docs/readme/CREDITS.md)). Les scripts qui les génèrent (`generer_svg.py`,
+  `generer_doc.py`) sont du code, donc sous MIT ;
+- les extraits, pochettes et paroles affichés pendant le jeu, qui viennent de Deezer et LRCLIB et ne
+  sont pas dans le dépôt ;
+- les logos des technos et des plateformes (Simple Icons, CC0), qui restent des marques de leurs
+  propriétaires.
