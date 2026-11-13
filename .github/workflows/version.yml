@@ -1,4 +1,3 @@
-# Proposition pour .github/workflows/version.yml (voir docs/RECOMMANDATIONS.md, section Livraison).
 # À chaque fusion dev → main, une version GitHub datée (v2026.11.13, v2026.11.13.2 si deux le même jour),
 # avec les notes générées à partir des titres des PR fusionnées.
 

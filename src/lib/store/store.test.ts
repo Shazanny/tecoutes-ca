@@ -9,7 +9,7 @@ import { after, before, describe, test } from "node:test";
 import { sqliteAvailable, type SqliteStore } from "./sqlite-store";
 import type { AccountRow, PlayerRow, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
-// Sur Node 22.12 (version minimale du projet), node:sqlite n'est pas encore là sans option : le jeu
+// Sur un Node trop ancien (avant 22.13), node:sqlite n'est pas là sans option : le jeu
 // garde alors les fichiers JSON, et les tests SQLite sont sautés.
 const SKIP_SQLITE = sqliteAvailable() ? false : `node:sqlite indisponible sur Node ${process.version}`;
 

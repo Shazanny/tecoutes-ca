@@ -171,7 +171,7 @@ def installer() -> str:
     w, y, h = 330, 40, 170
     gap = (W - 80 - 3 * w) / 2
     steps = [
-        ("nodedotjs", "#5fa04e", "Node.js 22.12+", ["winget install OpenJS.NodeJS.LTS", "brew install node"]),
+        ("nodedotjs", "#5fa04e", "Node.js 22.13+", ["winget install OpenJS.NodeJS.LTS", "brew install node"]),
         ("git", "#f05032", "Git + accès", ["membre de l'orga Shazanny", "gh auth login"]),
         ("npm", "#cb3837", "Le jeu", ["git clone …/tecoutes-ca.git", "npm install"]),
     ]
@@ -209,7 +209,7 @@ def installer() -> str:
     css += ["  .flow { animation: flow 1s linear infinite; }", "  @keyframes flow { to { stroke-dashoffset: -12; } }"]
     return frame(
         W, H, "Installer le jeu",
-        "Trois étapes qui se cochent : Node.js 22.12 ou plus, Git avec l'accès à l'orga Shazanny, puis git clone et npm install.",
+        "Trois étapes qui se cochent : Node.js 22.13 ou plus, Git avec l'accès à l'orga Shazanny, puis git clone et npm install.",
         "\n".join(css), "\n".join(body),
     )
 

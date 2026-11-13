@@ -4,7 +4,7 @@ Tout passe par une pull request : personne ne pousse directement sur `dev` ni su
 GitHub ne l'empêche pas (protéger les branches d'un dépôt privé d'organisation demande un plan payant) :
 c'est une règle entre nous.
 
-Pour installer le projet (Node 22.12 ou plus récent, Git, accès au dépôt), voir « Installer le jeu »
+Pour installer le projet (Node 22.13 ou plus récent, Git, accès au dépôt), voir « Installer le jeu »
 dans le README.
 
 > **Important : les PR des contributeurs vont obligatoirement vers `dev`.** `main` est la branche
@@ -45,6 +45,7 @@ dans le README.
    npm run lint
    npm run typecheck
    npm test              # tests unitaires (points, annonces, titres…)
+   npm run test:moteur   # parties complètes, sans réseau (faux Deezer)
    npm run test:import
    npm run build
    ```

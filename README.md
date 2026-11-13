@@ -84,7 +84,7 @@ npm install
 npm run partie        # puis http://localhost:4747, les autres : http://quiecoute.local:4747
 ```
 
-Node 22.12 ou plus récent. Le détail (pare-feu Windows, réseau d'école, Supabase…) est plus bas.
+Node 22.13 ou plus récent. Le détail (pare-feu Windows, réseau d'école, Supabase…) est plus bas.
 
 ## 👥 L'équipe
 
@@ -130,7 +130,7 @@ pochettes via Deezer. Détail et licences : <a href="docs/readme/CREDITS.md"><co
 
 ## Installer le jeu
 
-<img src="docs/readme/doc/installer-etapes.svg" width="100%" alt="Trois étapes : Node.js 22.12 ou plus, Git avec l'accès à l'orga Shazanny, puis git clone et npm install.">
+<img src="docs/readme/doc/installer-etapes.svg" width="100%" alt="Trois étapes : Node.js 22.13 ou plus, Git avec l'accès à l'orga Shazanny, puis git clone et npm install.">
 
 <details>
 <summary><b>Tout le détail</b> : prérequis, première installation, mise à jour</summary>
@@ -140,7 +140,7 @@ que d'un navigateur, connecté au même réseau.
 
 ### Ce qu'il faut
 
-- **Node.js 22.12 ou plus récent** (24 conseillé). Pour vérifier : `node -v`.
+- **Node.js 22.13 ou plus récent** (24 conseillé). Pour vérifier : `node -v`.
   - Windows : `winget install OpenJS.NodeJS.LTS`, ou l'installeur sur [nodejs.org](https://nodejs.org).
   - Mac : `brew install node`, ou l'installeur sur [nodejs.org](https://nodejs.org).
 
@@ -705,7 +705,7 @@ des morceaux est découpée en étapes de quelques secondes.
 
 ## Contribuer
 
-Tout passe par une pull request, vérifiée par la CI (lint, types, lecture des CSV, build). Les PR des
+Tout passe par une pull request, vérifiée par la CI (lint, types, tests unitaires, tests du moteur, lecture des CSV et build, sur Node 22.13 et 24 ; une PR vers `main` qui ne vient pas de `dev` est refusée). Les PR des
 contributeurs vont **obligatoirement vers `dev`**. `main` (branche par défaut) est la version stable :
 seuls les relecteurs (Lenny, Hamza, Shaleena) y fusionnent `dev` quand c'est prêt.
 Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
