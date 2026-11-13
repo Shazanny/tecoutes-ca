@@ -84,7 +84,7 @@ export function ProfileStyle({ me, onChange }: { me: AccountView; onChange: () =
             id="tagline"
             className="input"
             maxLength={TAGLINE_MAX}
-            placeholder="Ex. : « Metal ou rien », « Ici pour l'OST de Persona »"
+            placeholder="Ex. : « Metal ou rien », « Que des bangers »"
             value={tagline}
             onChange={(e) => setTagline(e.target.value)}
           />
