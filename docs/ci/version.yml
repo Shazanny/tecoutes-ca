@@ -1,0 +1,36 @@
+# Proposition pour .github/workflows/version.yml (voir docs/RECOMMANDATIONS.md, section Livraison).
+# À chaque fusion dev → main, une version GitHub datée (v2026.11.13, v2026.11.13.2 si deux le même jour),
+# avec les notes générées à partir des titres des PR fusionnées.
+
+name: Version
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version datée et notes automatiques
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          base="v$(TZ=Europe/Paris date +%Y.%m.%d)"
+          tag="$base"
+          n=2
+          while git rev-parse -q --verify "refs/tags/$tag" >/dev/null; do tag="$base.$n"; n=$((n + 1)); done
+          gh release create "$tag" --target "$GITHUB_SHA" --title "Version du $(TZ=Europe/Paris date +%d/%m/%Y)" --generate-notes
+          echo "Version $tag créée."
