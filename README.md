@@ -50,6 +50,10 @@ npm install
 `make` réinstalle tout seul les dépendances quand elles ont changé. `lancer.cmd` ne le fait qu'au
 premier lancement : après un `git pull`, lancer `npm install` à la main.
 
+**Le plus simple pour le PC serveur** : `make maj`, ou un double-clic sur `mettre-a-jour.cmd` sous
+Windows. Il sauvegarde les profils (voir plus bas), passe sur `main` (la version stable), récupère
+la dernière version, réinstalle les dépendances et construit le jeu. Ensuite, `lancer.cmd` ou `make`.
+
 ## Lancer une partie
 
 ```bash
@@ -257,8 +261,10 @@ Quand l'export fournit un code ISRC ou un ID Deezer, il est gardé à côté du 
 pour retrouver le morceau exact sur Deezer. Sinon, le jeu fait une recherche souple : accents,
 casse et ponctuation sont ignorés, et le titre **et** l'artiste doivent correspondre.
 
-Ajouter quelqu'un : le plus simple est qu'il crée son profil depuis le jeu (voir « Profils »).
-Sinon, ajouter une ligne dans `data/persons.json` et créer son dossier dans `data/players/`. Une personne sans CSV peut choisir ses morceaux à la main dans le salon
+Ajouter quelqu'un : il crée son profil depuis le jeu et importe ses CSV (voir « Profils »).
+On n'ajoute plus de dossier dans `data/players/` : tout ce qui y entre reste dans l'historique git
+pour toujours. Pour les anciens joueurs, `npm run migrer-bibliotheques` déplace leurs CSV vers leur
+profil (voir « Sauvegarde et migration »). Une personne sans CSV peut choisir ses morceaux à la main dans le salon
 (recherche dans le catalogue Deezer).
 
 Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans `data/fixtures/`.
@@ -311,6 +317,23 @@ Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers 
    navigateurs sont prévenus en temps réel (table `room_signals`), avec une interrogation
    lente du serveur en secours.
 
+## Sauvegarde et migration
+
+- **Sauvegarde** : `npm run sauvegarde` (ou `make sauvegarde`) copie `data/accounts/` (profils, mots de
+  passe chiffrés, photos, musiques importées, statistiques) et `data/local-db/` (parties) dans
+  `sauvegardes/AAAA-MM-JJ_HHhMM/`, qui n'est pas versionné. `-- --garder 10` ne garde que les 10 plus
+  récentes. Une base SQLite éventuelle est copiée proprement, même pendant une partie. Copier ensuite
+  le dossier ailleurs (clé USB, cloud). Pour restaurer : arrêter le serveur et recopier le contenu
+  d'une sauvegarde dans `data/`. `make maj` fait une sauvegarde avant chaque mise à jour.
+- **Vérifier Supabase** : `npm run verifier-supabase` compare la base en ligne à `supabase/schema.sql`
+  (tables et colonnes) et dit précisément ce qui manque. À lancer après chaque mise à jour qui touche
+  le schéma.
+- **Migrer les CSV vers les profils** : `npm run migrer-bibliotheques` affiche l'état de chaque joueur
+  de `data/players/` sans rien changer. `npm run migrer-bibliotheques -- lenny` importe ses CSV dans son
+  profil (il doit l'avoir protégé par un mot de passe). Le script ne supprime rien : vérifier dans
+  le jeu, puis `git rm -r data/players/lenny && npm run normalize`. L'historique git garde les
+  anciens CSV : le dépôt doit rester privé.
+
 ## Déploiement sur Vercel (plus tard)
 
 Importer le dépôt sur Vercel et ajouter les trois variables Supabase dans les réglages du
@@ -329,6 +352,10 @@ des morceaux est découpée en étapes de quelques secondes.
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |
 | `npm run typecheck` | Vérifie les types (comme la CI) |
+| `make maj` / `mettre-a-jour.cmd` | Met le PC serveur à jour (sauvegarde, `main`, dépendances, build) |
+| `npm run sauvegarde` | Copie les profils et les parties dans `sauvegardes/` |
+| `npm run verifier-supabase` | Vérifie que la base Supabase a tout le schéma |
+| `npm run migrer-bibliotheques` | Déplace les CSV de `data/players/` vers les profils |
 
 ## Contribuer
 
