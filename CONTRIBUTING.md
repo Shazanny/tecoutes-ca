@@ -121,3 +121,19 @@ dans le README.
 - Le jeu ne lit jamais les CSV directement : seulement les JSON générés par `npm run normalize`
   ou les titres déjà convertis à l'import d'un profil.
 - Si `supabase/schema.sql` change, le signaler dans la PR : il faut le relancer dans Supabase.
+  `npm run verifier-supabase` dit ensuite si la base est à jour.
+- Plus de nouveau dossier dans `data/players/` : un nouveau joueur crée son profil et importe ses CSV
+  depuis le jeu (voir `npm run migrer-bibliotheques` pour les anciens).
+- **Routes `GET` sans segment dynamique** (`/api/…/stats`, pas `/api/rooms/[code]/…`) : avec
+  `cacheComponents`, Next essaie de les pré-générer au build. Lire `req.headers` ou `req.url`
+  interrompt ce pré-rendu, et cette interruption ne doit pas être attrapée par `respond()`
+  (le build l'affiche comme une erreur). Lire les en-têtes **avant** `respond()` :
+
+  ```ts
+  export async function GET(req: Request) {
+    const token = accountTokenOf(req); // avant respond()
+    return respond(() => myThing(token));
+  }
+  ```
+
+  ou commencer par `await connection()` (comme `/api/persons`).

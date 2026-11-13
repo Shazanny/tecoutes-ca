@@ -46,6 +46,8 @@ next-env.d.ts
 /data/local-db/
 # profils créés depuis le jeu (mots de passe chiffrés, photos, titres importés)
 /data/accounts/
+# sauvegardes des profils et des parties (npm run sauvegarde)
+/sauvegardes/
 
 # réglages propres à chaque poste : éditeur, gestionnaire de versions de Node, assistants IA
 /.node-version

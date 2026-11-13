@@ -17,6 +17,9 @@
     "test:import": "tsx scripts/test-import.ts",
     "test": "tsx --test \"src/**/*.test.ts\"",
     "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
+    "sauvegarde": "node scripts/sauvegarde.mjs",
+    "verifier-supabase": "tsx scripts/verifier-supabase.ts",
+    "migrer-bibliotheques": "tsx --conditions=react-server scripts/migrer-bibliotheques.ts",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit"
   },
