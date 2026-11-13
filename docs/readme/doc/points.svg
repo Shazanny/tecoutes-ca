@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 250" width="1200" height="250" role="img" aria-labelledby="t d">
+<title id="t">Points d'une manche</title>
+<desc id="d">Bonne réponse +50, difficulté jusqu'à +50, rapidité jusqu'à +50 : 150 au maximum. Malus de −50 si c'est ton morceau et que tu ne votes pas pour toi.</desc>
+<style>
+  .s0 { transform-box: fill-box; transform-origin: left center; animation: s0 8s cubic-bezier(.2,.8,.2,1) infinite; }
+  @keyframes s0 { 0%, 6.00% { transform: scaleX(0); } 13.00%, 95.00% { transform: none; } 100% { transform: scaleX(0); } }
+  .t0 { animation: t0 8s linear infinite; }
+  @keyframes t0 { 0%, 11.00% { opacity: 0; } 14.00%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .s1 { transform-box: fill-box; transform-origin: left center; animation: s1 8s cubic-bezier(.2,.8,.2,1) infinite; }
+  @keyframes s1 { 0%, 22.00% { transform: scaleX(0); } 29.00%, 95.00% { transform: none; } 100% { transform: scaleX(0); } }
+  .t1 { animation: t1 8s linear infinite; }
+  @keyframes t1 { 0%, 27.00% { opacity: 0; } 30.00%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .s2 { transform-box: fill-box; transform-origin: left center; animation: s2 8s cubic-bezier(.2,.8,.2,1) infinite; }
+  @keyframes s2 { 0%, 38.00% { transform: scaleX(0); } 45.00%, 95.00% { transform: none; } 100% { transform: scaleX(0); } }
+  .t2 { animation: t2 8s linear infinite; }
+  @keyframes t2 { 0%, 43.00% { opacity: 0; } 46.00%, 95.00% { opacity: 1; } 100% { opacity: 0; } }
+  .malus { transform-box: fill-box; transform-origin: center; animation: malus 8s ease-out infinite; }
+  @keyframes malus { 0%, 62.00% { opacity: 0; transform: translateY(-16px) rotate(-3deg); } 66.00%, 95.00% { opacity: 1; transform: none; } 100% { opacity: 0; transform: translateY(-16px) rotate(-3deg); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; }  }
+</style>
+<rect width="1200" height="250" rx="22" fill="#0c0c0e"/>
+<rect x=".5" y=".5" width="1199" height="249" rx="22" fill="none" stroke="#2c2c33"/>
+<text x="60.0" y="56.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="22" font-weight="700" fill="#f2f2f4" text-anchor="start">Une manche rapporte jusqu'à 150 points</text>
+<rect x="60" y="82" width="1080.0" height="48" rx="12" fill="#16161a" stroke="#2c2c33" stroke-width="2"/>
+<g class="s0"><rect x="60.0" y="82" width="360.0" height="48" rx="12" fill="#f2f2f4"/></g>
+<g class="t0"><text x="240.0" y="113.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#0c0c0e" text-anchor="middle">Bonne réponse  +50</text><text x="240.0" y="158.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#a3a3ad" text-anchor="middle">tu as trouvé à qui c'était</text></g>
+<g class="s1"><rect x="422.0" y="82" width="358.0" height="48" rx="0" fill="#ff4f8b"/></g>
+<g class="t1"><text x="600.0" y="113.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#0c0c0e" text-anchor="middle">Difficulté  jusqu'à +50</text><text x="600.0" y="158.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#a3a3ad" text-anchor="middle">+50 si tu es seul à trouver</text></g>
+<g class="s2"><rect x="782.0" y="82" width="358.0" height="48" rx="12" fill="#fbbf24"/></g>
+<g class="t2"><text x="960.0" y="113.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#0c0c0e" text-anchor="middle">Rapidité  jusqu'à +50</text><text x="960.0" y="158.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="400" fill="#a3a3ad" text-anchor="middle">baisse à chaque seconde</text></g>
+<g class="malus"><rect x="60" y="190" width="360.0" height="42" rx="12" fill="#ef4444"/><text x="240.0" y="219.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="800" fill="#0c0c0e" text-anchor="middle">Malus  −50</text><text x="444.0" y="218.0" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="18" font-weight="400" fill="#f2f2f4" text-anchor="start">c’est ton morceau, et tu ne votes pas pour toi</text></g>
+</svg>

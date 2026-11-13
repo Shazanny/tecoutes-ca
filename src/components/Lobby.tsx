@@ -88,6 +88,7 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
                     {player ? (
                       <span className="flex flex-col leading-tight">
                         <PlayerName player={player} person={person} />
+                        {person.tagline && !player.absent && <span className="truncate text-xs italic text-muted">« {person.tagline} »</span>}
                         {player.absent && <span className="text-xs text-muted">absent : sa place peut être reprise</span>}
                       </span>
                     ) : (

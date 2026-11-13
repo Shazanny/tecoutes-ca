@@ -5,15 +5,23 @@
 const VERSION_WORDS =
   /\b(remaster(ed)?|radio|edit|version|mix|remix|live|mono|stereo|feat|ft|from|bande originale|soundtrack|ost|original|deluxe|bonus|acoustic|acoustique|instrumental|extended|slowed|sped|reverb|cover|explicit|single|demo|unplugged|pilule bleue|techno|hardstyle|reprise)\b/i;
 
+/**
+ * Accents « posés » sur une lettre (latin, grec, cyrillique) : on les enlève pour comparer.
+ * Les autres signes combinants (dakuten japonais, voyelles du devanagari, harakat arabes…) font
+ * partie de la lettre : on les garde, sinon ペルソナ deviendrait ヘルソナ.
+ */
+const DIACRITICS = /[\u0300-\u036f\u1ab0-\u1aff\u1dc0-\u1dff\u20d0-\u20ff\ufe20-\ufe2f]/g;
+
 /** Minuscules, sans accents, sans ponctuation, espaces simples. Garde les lettres non latines. */
 export function fold(input: string): string {
   return input
     .normalize("NFKD")
-    .replace(/\p{M}+/gu, "")
+    .replace(DIACRITICS, "")
+    .normalize("NFKC")
     .toLowerCase()
     .replace(/[’'`´]/g, "")
     .replace(/&/g, " and ")
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
 }
@@ -48,12 +56,17 @@ export function coreTitle(title: string): string {
   return core || fold(title);
 }
 
+/** Barre oblique entre deux mots très courts : elle fait partie du nom (« AC/DC », « M/M »), ce n'est pas un séparateur. */
+const NAME_SLASH = /(^|[\s,(])([\p{L}\p{N}]{1,3})\/([\p{L}\p{N}]{1,3})(?=$|[\s,)])/gu;
+const KEEP = "\u2215"; // barre de division « ∕ », remise en « / » après le découpage
+
 /** Premier artiste d'une liste "A, B & C feat. D". */
 export function primaryArtist(artist: string): string {
-  const first = artist.split(
+  const protectedName = artist.replace(NAME_SLASH, `$1$2${KEEP}$3`);
+  const first = protectedName.split(
     /\s*(?:,|;|\/|\s&\s|\s\+\s|\sfeat\.?\s|\sft\.?\s|\sfeaturing\s|\sx\s|\swith\s|\set\s|\s·\s)\s*/i,
   )[0];
-  return (first || artist).trim();
+  return (first || protectedName).trim().replaceAll(KEEP, "/");
 }
 
 function artistCore(artist: string): string {

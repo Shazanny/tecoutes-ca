@@ -47,11 +47,20 @@ export function avatarUrl(account: AccountRow | undefined, fallback: string | nu
   return fallback ?? DEFAULT_AVATAR;
 }
 
-/** Nombre de titres d'un profil après fusion (exports d'origine + imports), null sans import. */
+/** Bibliothèque d'origine sans les titres retirés depuis le jeu (bouton poubelle de « Ma bibliothèque »). */
+export function withoutExcluded(lib: LibraryTrack[], excluded: string[] | undefined): LibraryTrack[] {
+  if (!excluded?.length) return lib;
+  const set = new Set(excluded);
+  return lib.filter((t) => !set.has(trackKey(t.title, t.artist)));
+}
+
+/** Nombre de titres d'un profil après fusion (exports d'origine + imports − retraits), null sans import ni retrait. */
 export async function computeLibraryCount(accountId: string): Promise<{ library_count: number | null; library_base: number }> {
-  const files = await getStore().listLibraryFiles(accountId);
+  const [files, account] = await Promise.all([getStore().listLibraryFiles(accountId), getStore().getAccount(accountId)]);
   const base = builtinLibrary(accountId);
-  const library_count = files.length ? mergeTracks([base, ...files.map((f) => f.tracks)]).tracks.length : null;
+  const excluded = account?.excluded ?? [];
+  const library_count =
+    files.length || excluded.length ? mergeTracks([withoutExcluded(base, excluded), ...files.map((f) => f.tracks)]).tracks.length : null;
   return { library_count, library_base: base.length };
 }
 
@@ -75,19 +84,30 @@ export async function getPersons(): Promise<PublicPerson[]> {
       avatar: avatarUrl(account, p.avatar),
       libraryCount: account?.library_count ?? builtinLibrary(p.id).length,
       hasAccount: Boolean(account),
+      color: account?.color ?? null,
+      tagline: account?.tagline ?? null,
     };
   });
   for (const a of accounts) {
     if (builtins.some((b) => b.id === a.id)) continue;
-    list.push({ id: a.id, name: a.name, avatar: avatarUrl(a, null), libraryCount: a.library_count ?? 0, hasAccount: true });
+    list.push({
+      id: a.id,
+      name: a.name,
+      avatar: avatarUrl(a, null),
+      libraryCount: a.library_count ?? 0,
+      hasAccount: true,
+      color: a.color ?? null,
+      tagline: a.tagline ?? null,
+    });
   }
   return list;
 }
 
 /** Bibliothèque complète : exports d'origine + fichiers importés dans le jeu, sans doublons. */
 export async function getLibrary(personId: string): Promise<LibraryTrack[]> {
-  const files = await getStore().listLibraryFiles(personId);
-  const base = builtinLibrary(personId);
+  const [files, account] = await Promise.all([getStore().listLibraryFiles(personId), getStore().getAccount(personId)]);
+  // Titres retirés depuis le jeu : jamais tirés, et ils ne font plus de leur ancien propriétaire un propriétaire.
+  const base = withoutExcluded(builtinLibrary(personId), account?.excluded);
   if (files.length === 0) return base;
   return mergeTracks([base, ...files.map((f) => f.tracks)]).tracks;
 }

@@ -1,3 +1,4 @@
-# Relecteurs demandés automatiquement sur chaque PR : l'équipe Shazanny/relecteurs
-# (Lenny, Hamza, Shaleena), la seule à pouvoir accepter et fusionner les PR.
+# Propriétaires du code : l'équipe Shazanny/relecteurs (Lenny, Hamza, Shaleena).
+# Sur un dépôt privé avec le plan gratuit, GitHub ne demande pas la relecture tout seul à partir de
+# ce fichier : c'est le workflow .github/workflows/relecteurs.yml qui le fait.
 * @Shazanny/relecteurs

@@ -1,26 +1,41 @@
 // Types partagés entre le serveur et le navigateur.
+import type { CalloutTone } from "./callouts";
+import type { GameTitle, TitleId } from "./titles";
 
 export type AudioMode = "all" | "host";
+
+/**
+ * "audio" : l'extrait passe pendant le vote (classique).
+ * "lyrics" : mode difficile, quelques lignes de paroles à la place du son ; l'extrait passe à la révélation.
+ * "cover" : la pochette de l'album, floutée, qui se précise pendant le vote ; l'extrait passe à la révélation.
+ */
+export type GameMode = "audio" | "lyrics" | "cover";
 
 export type Settings = {
   /** Nombre de morceaux tirés par personne présente. */
   tracksPerPerson: number;
   /** Afficher qui a déjà voté pendant un morceau. */
   showVoteCount: boolean;
+  /** Titres de fin de partie (« Oreille absolue », « Goûts de chiotte »…), après le podium. */
+  titles: boolean;
   /** "all" : chaque PC joue l'extrait (synchronisé). "host" : seulement le PC de l'hôte. */
   audioMode: AudioMode;
   /** Temps pour voter, en secondes (0 = pas de limite). */
   voteSeconds: number;
   /** Enchaîner tout seul révélation → classement → manche suivante. */
   autoAdvance: boolean;
+  /** Classique (extrait audio), difficile (paroles) ou pochette floue. */
+  mode: GameMode;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
   tracksPerPerson: 5,
   showVoteCount: true,
+  titles: true,
   audioMode: "all",
   voteSeconds: 30,
   autoAdvance: true,
+  mode: "audio",
 };
 
 export const VOTE_SECONDS_CHOICES = [15, 20, 30, 45, 0] as const;
@@ -61,6 +76,10 @@ export type PublicPerson = {
   libraryCount: number;
   /** Profil protégé par un mot de passe (créé depuis le jeu ou réclamé). */
   hasAccount: boolean;
+  /** Couleur du contour de la photo, choisie dans le profil (null : contour neutre). */
+  color: string | null;
+  /** Phrase d'accroche du profil. */
+  tagline: string | null;
 };
 
 /** Mon profil, vu par moi seul : la liste des titres n'est jamais envoyée aux autres. */
@@ -69,6 +88,8 @@ export type AccountView = {
   name: string;
   avatar: string;
   hasPhoto: boolean;
+  color: string | null;
+  tagline: string | null;
   /** Profil d'origine (data/persons.json) : on ne peut ni le renommer ni le supprimer. */
   builtin: boolean;
   /** Titres venant des exports d'origine (data/players), avant les imports faits dans le jeu. */
@@ -76,7 +97,12 @@ export type AccountView = {
   files: { id: string; filename: string; uploadedAt: string; rows: number; kept: number; skipped: Record<string, number> }[];
   /** Bibliothèque complète après fusion et retrait des doublons. `source` : id du fichier, ou null pour l'origine. */
   tracks: { title: string; artist: string; source: string | null }[];
+  /** Titres de la bibliothèque d'origine retirés depuis le jeu (on peut les remettre). */
+  excluded: number;
 };
+
+/** Morceau Deezer proposé quand on ajoute un son par lien ou par recherche. */
+export type TrackCandidate = { deezerId: number; title: string; artist: string; cover: string | null; owned?: boolean };
 
 export type ImportResult = {
   filename: string;
@@ -103,12 +129,25 @@ export type PublicPlayer = {
 
 export type PickView = { id: string; title: string; artist: string; cover: string | null };
 
+/**
+ * Un bout de ligne des paroles (mode difficile). `hidden` : mot du titre ou de l'artiste. Pendant le
+ * vote, son texte n'est pas envoyé (seulement sa longueur, `size`) ; il apparaît à la révélation.
+ */
+export type LyricPart = { text: string; hidden?: boolean; size?: number };
+
+/** Paroles du morceau en cours. `lines` vide (null) : pas de paroles trouvées, l'extrait audio prend le relais. */
+export type LyricsView = { trackId: string; lines: LyricPart[][] | null; revealed: boolean };
+
 export type RevealView = {
   title: string;
   artist: string;
   album: string;
   cover: string | null;
   owners: string[];
+  /** Style Deezer de l'album (« Rap/Hip Hop »…), null s'il n'est pas (encore) connu. */
+  genre: string | null;
+  /** Pouces de tout le monde sur ce morceau, visibles à la révélation. */
+  ratings: { playerId: string; value: 1 | -1 }[];
   /** Détail des points : base + difficulté + rapidité ; `ms` = temps de réponse depuis le début de l'extrait. */
   votes: { playerId: string; personId: string; points: number; difficulty: number; speed: number; penalty: number; ms: number }[];
 };
@@ -129,6 +168,8 @@ export type RoundView = {
   myVote: string | null;
   /** Mon temps de réponse (ms depuis le début de l'extrait), pour le bonus de rapidité. */
   myVoteMs: number | null;
+  /** Mon pouce sur ce morceau (j'aime / j'aime pas), null sans avis. */
+  myRating: 1 | -1 | null;
   /** Absent si l'hôte a masqué les votes. */
   votedPlayerIds?: string[];
   reveal?: RevealView;
@@ -152,7 +193,7 @@ export type ScoreView = {
 
 export type RecapView = {
   personId: string;
-  tracks: { title: string; artist: string; cover: string | null; foundBy: string[] }[];
+  tracks: { title: string; artist: string; cover: string | null; foundBy: string[]; likes: number; dislikes: number; genre: string | null }[];
 }[];
 
 export type RoomState = {
@@ -179,6 +220,8 @@ export type RoomState = {
   round: RoundView | null;
   scores: ScoreView[];
   recap: RecapView | null;
+  /** Titres de fin de partie (« Oreille absolue », « Goûts de chiotte »…), quand la partie est finie. */
+  titles: GameTitle[] | null;
 };
 
 export type OpenRoom = {
@@ -191,4 +234,25 @@ export type OpenRoom = {
   round: { index: number; total: number } | null;
   /** Personnes présentes sans joueur (ou dont le joueur est absent) : elles peuvent encore rejoindre, même partie lancée. */
   freePersons: string[];
+};
+
+/** Mes statistiques cumulées, sur la page de mon profil. */
+export type PersonStatsView = {
+  games: number;
+  wins: number;
+  rounds: number;
+  correct: number;
+  /** Bonnes réponses, en % des manches où j'ai voté. */
+  accuracy: number;
+  points: number;
+  /** Points par partie, en moyenne. */
+  average: number;
+  bestGame: number;
+  fastestMs: number | null;
+  /** Styles de mes morceaux passés en partie, puis de tout ce que j'ai entendu. */
+  genres: { name: string; count: number; percent: number }[];
+  heard: { name: string; count: number; percent: number }[];
+  likes: number;
+  dislikes: number;
+  titles: { id: TitleId; emoji: string; name: string; tone: CalloutTone; count: number }[];
 };

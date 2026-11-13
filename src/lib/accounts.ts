@@ -3,9 +3,10 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
+import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys, withoutExcluded } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
+import { KEEP, waitAfterAttempt, waitText, WINDOW_MS } from "./login-throttle";
 import type { AccountView, ImportResult } from "./types";
 
 // Profils : prénom + mot de passe (pas d'e-mail), photo et bibliothèques importées en CSV.
@@ -71,10 +72,20 @@ function cleanName(name: unknown): string {
   return s;
 }
 
+/** Mot de passe pour se connecter : les anciens profils peuvent avoir un mot de passe de 4 caractères. */
 function cleanPassword(password: unknown): string {
   const s = typeof password === "string" ? password : "";
   if (s.length < 4) throw new GameError(400, "Le mot de passe doit faire au moins 4 caractères.");
   if (s.length > 100) throw new GameError(400, "Le mot de passe est trop long.");
+  return s;
+}
+
+/** Nouveau mot de passe (création, première connexion d'un profil d'origine) : 6 caractères minimum. */
+const NEW_PASSWORD_MIN = 6;
+
+function cleanNewPassword(password: unknown): string {
+  const s = cleanPassword(password);
+  if (s.length < NEW_PASSWORD_MIN) throw new GameError(400, `Choisis un mot de passe d'au moins ${NEW_PASSWORD_MIN} caractères.`);
   return s;
 }
 
@@ -88,7 +99,7 @@ function slugOf(name: string): string {
 
 export async function createAccount(body: { name?: unknown; password?: unknown }) {
   const name = cleanName(body.name);
-  const password = cleanPassword(body.password);
+  const password = cleanNewPassword(body.password);
   const id = slugOf(name);
   if (!id) throw new GameError(400, "Ce prénom ne contient aucune lettre.");
   const taken = builtinPersons().find((p) => p.id === id);
@@ -122,11 +133,23 @@ export async function login(body: { id?: unknown; password?: unknown }) {
   const password = cleanPassword(body.password);
   const account = await store().getAccount(id);
   if (account) {
+    // L'essai est compté tout de suite, en une seule opération du stockage, avant le scrypt : des
+    // essais envoyés en même temps ne peuvent pas s'écraser et passer à travers la limite.
+    const now = Date.now();
+    const attempts = await store().recordLoginAttempt(id, now, now - WINDOW_MS, KEEP);
+    const wait = waitAfterAttempt(attempts, now);
+    if (wait > 0) throw new GameError(429, `Trop d'essais de mot de passe pour ce profil : réessaie ${waitText(wait)}.`);
     if (!(await checkPassword(password, account.password_hash))) throw new GameError(401, "Mot de passe incorrect.");
-    return { id, token: await openSession(account), claimed: false };
+    // Bon mot de passe : on repart de zéro. Session ouverte sur le profil relu (la liste des sessions
+    // a pu changer pendant le scrypt).
+    await store().updateAccount(id, { failed_logins: [] });
+    const fresh = (await store().getAccount(id)) ?? account;
+    return { id, token: await openSession(fresh), claimed: false };
   }
   const builtin = builtinPersons().find((p) => p.id === id);
   if (!builtin) throw new GameError(404, "Ce profil n'existe pas.");
+  // Profil d'origine pas encore réclamé : ce mot de passe devient le sien.
+  cleanNewPassword(password);
   const now = nowIso();
   const row: AccountRow = {
     id,
@@ -171,7 +194,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
   const account = await authAccount(token);
   const builtin = builtinPersons().find((p) => p.id === account.id);
   const files = (await store().listLibraryFiles(account.id)).sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
-  const base = builtinLibrary(account.id);
+  const base = withoutExcluded(builtinLibrary(account.id), account.excluded);
 
   // Même fusion que pour le jeu : le premier fichier qui contient un titre le « possède ».
   const seen = new Set<string>();
@@ -192,6 +215,8 @@ export async function myAccount(token: string | null): Promise<AccountView> {
     name: builtin?.name ?? account.name,
     avatar: avatarUrl(account, builtin?.avatar ?? null),
     hasPhoto: Boolean(account.avatar_type),
+    color: account.color ?? null,
+    tagline: account.tagline ?? null,
     builtin: Boolean(builtin),
     builtinCount: base.length,
     files: files.map((f) => ({
@@ -203,6 +228,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
       skipped: f.report.skipped,
     })),
     tracks,
+    excluded: account.excluded?.length ?? 0,
   };
 }
 
@@ -240,7 +266,8 @@ export async function importLibraryFiles(token: string | null, files: File[], re
   let count = existing.length;
   const names = existing.filter((f) => f.id !== replaceId).map((f) => f.filename);
   // Titres déjà connus, pour dire combien sont vraiment nouveaux (le fichier remplacé ne compte pas).
-  const known = libraryKeys([builtinLibrary(account.id), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
+  // Les titres d'origine retirés ne comptent pas comme déjà là : réimportés, ils sont nouveaux.
+  const known = libraryKeys([withoutExcluded(builtinLibrary(account.id), account.excluded), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
 
   for (const file of files) {
     const original = file.name.replace(/[\\/]/g, "_").slice(0, 120) || "bibliotheque.csv";

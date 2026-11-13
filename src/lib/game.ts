@@ -2,12 +2,20 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
+import { COVER_SIZES, coverKeys, coverStage, hasCover } from "./cover-blur";
+import { tinyCover } from "./cover-fetch";
+import { hasLyrics, lyricsExcerpt } from "./lyrics";
+import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
+import { seededOrder } from "./random";
 import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
+import { genreFor } from "./genres";
+import { applyGame, type FinishedGame } from "./stats";
+import { computeTitles } from "./titles";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -57,11 +65,13 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
   return {
     tracksPerPerson: Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : base.tracksPerPerson,
     showVoteCount: typeof input?.showVoteCount === "boolean" ? input.showVoteCount : base.showVoteCount,
+    titles: typeof input?.titles === "boolean" ? input.titles : base.titles,
     audioMode: input?.audioMode === "host" || input?.audioMode === "all" ? input.audioMode : base.audioMode,
     voteSeconds: (VOTE_SECONDS_CHOICES as readonly number[]).includes(Number(input?.voteSeconds))
       ? Number(input?.voteSeconds)
       : base.voteSeconds,
     autoAdvance: typeof input?.autoAdvance === "boolean" ? input.autoAdvance : base.autoAdvance,
+    mode: input?.mode === "lyrics" || input?.mode === "audio" || input?.mode === "cover" ? input.mode : base.mode,
   };
 }
 
@@ -339,30 +349,6 @@ function contributors(room: RoomRow, picks: PickRow[], persons: PublicPerson[]):
   return room.present_persons.filter((p) => libs.has(p) || withPicks.has(p));
 }
 
-function hashSeed(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
-/** Ordre aléatoire mais reproductible : chaque appel de préparation retrouve le même tirage. */
-function seededOrder(n: number, seed: string): number[] {
-  let a = hashSeed(seed) || 1;
-  const rand = () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  const order = Array.from({ length: n }, (_, i) => i);
-  for (let i = n - 1; i > 0; i--) {
-    const j = Math.floor(rand() * (i + 1));
-    [order[i], order[j]] = [order[j], order[i]];
-  }
-  return order;
-}
-
 function shuffle<T>(list: T[]): T[] {
   const a = [...list];
   for (let i = a.length - 1; i > 0; i--) {
@@ -480,10 +466,37 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const relaxed = (prep.relaxed ??= []);
   const alreadyPlayed = (key: string, deezerId: number) => played.has(key) || played.has(`dz:${deezerId}`);
 
-  const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
+  // Mode difficile : un morceau sans paroles (instrumental, OST, trop rare pour LRCLIB) n'entre pas
+  // dans la partie ; on en tire un autre chez la même personne, comme pour un morceau introuvable.
+  // Si LRCLIB ne répond pas, on ne peut pas savoir : on arrête de vérifier pour cette partie et on
+  // garde les morceaux (l'extrait passera pendant le vote), plutôt que de tout écarter.
+  const lyricsOnly = settingsOf(room).mode === "lyrics";
+  // Mode pochette : un album sans pochette n'a rien à montrer, on en tire un autre. Deux morceaux du
+  // même album non plus : une fois la pochette reconnue, la seconde serait donnée.
+  const coverOnly = settingsOf(room).mode === "cover";
+  const usedCovers = new Set(coverOnly ? tracks.flatMap(coverKeys) : []);
+  const pickLabel = (dz: DeezerTrack, personId: string) => `${dz.title} (${persons.find((p) => p.id === personId)?.name ?? personId})`;
+  const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string, fromPick = false) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
     usedKeys.add(key);
+    if (lyricsOnly && !prep.lyricsDown) {
+      const ok = await hasLyrics({ deezer_id: dz.id, title: dz.title, artist: dz.artist });
+      if (ok === null) prep.lyricsDown = true;
+      else if (!ok) {
+        if (fromPick) (prep.noLyricsPicks ??= []).push(pickLabel(dz, personId));
+        return;
+      }
+    }
+    if (coverOnly) {
+      if (!hasCover(dz.cover)) return;
+      const covers = coverKeys(dz);
+      if (covers.some((c) => usedCovers.has(c))) {
+        if (fromPick) (prep.sameCoverPicks ??= []).push(pickLabel(dz, personId));
+        return;
+      }
+      for (const c of covers) usedCovers.add(c);
+    }
     const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
     const row: TrackRow = {
@@ -519,6 +532,8 @@ export async function prepareStep(code: string, token: string | null): Promise<{
         pick.person_id,
         { id: pick.deezer_id, title: pick.title, artist: pick.artist, album: pick.album, cover: pick.cover, preview: "" },
         trackKey(pick.title, pick.artist),
+        undefined,
+        true,
       );
     }
     prep.picksImported = true;
@@ -529,6 +544,7 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const tryNext = async (personId: string) => {
     const lib = libraries.get(personId) ?? [];
     // Graine propre à cette partie : « Rejouer » donne un nouveau tirage.
+    // Ordre aléatoire mais reproductible : chaque étape de préparation retrouve le même tirage.
     const order = seededOrder(lib.length, `${prep.seed ?? room.id}:${personId}`);
     const allowReplays = relaxed.includes(personId);
     let cursor = prep.cursor[personId] ?? 0;
@@ -570,10 +586,21 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const notes: string[] = [];
   const empty = people.filter((p) => !byPerson.get(p)?.length);
   if (empty.length) {
-    notes.push(`${empty.map(nameOf).join(", ")} : aucun morceau trouvable sur Deezer, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
+    const what = lyricsOnly && !prep.lyricsDown ? "aucun morceau avec paroles" : "aucun morceau trouvable sur Deezer";
+    notes.push(`${empty.map(nameOf).join(", ")} : ${what}, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
+  }
+  if (prep.noLyricsPicks?.length) {
+    notes.push(`Sans paroles, ${prep.noLyricsPicks.length > 1 ? "écartés" : "écarté"} du mode difficile : ${prep.noLyricsPicks.join(", ")}.`);
+  }
+  if (prep.lyricsDown) {
+    notes.push("Les paroles (LRCLIB) ne répondent pas : certains morceaux passeront avec le son pendant le vote.");
+  }
+  if (prep.sameCoverPicks?.length) {
+    notes.push(`Même pochette qu'un autre morceau de la partie, ${prep.sameCoverPicks.length > 1 ? "écartés" : "écarté"} : ${prep.sameCoverPicks.join(", ")}.`);
   }
   if (byPerson.size === 0) {
-    await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: ["Aucun morceau trouvé sur Deezer."] });
+    const why = lyricsOnly && !prep.lyricsDown ? "Aucun morceau avec paroles trouvé : essaie en mode classique." : "Aucun morceau trouvé sur Deezer.";
+    await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: [why] });
     return { done: true };
   }
   // Chacun a jusqu'à `target` morceaux. Quelqu'un qui en a moins joue avec ceux qu'il a,
@@ -674,7 +701,15 @@ async function reveal(room: RoomRow, track: TrackRow) {
       created_at: nowIso(),
     });
   }
+  // On prévient d'abord les navigateurs : la révélation n'attend pas Deezer.
   await s.updateRoom(room.id, {});
+  // Style de l'album (statistiques d'écoute, affiché sous l'artiste) : il arrive juste après,
+  // avec un deuxième signal pour l'afficher.
+  const genre = await genreFor(track.deezer_id);
+  if (genre) {
+    await s.updateTrack(track.id, { genre });
+    await s.updateRoom(room.id, {});
+  }
 }
 
 /** Fait avancer la manche d'une phase. */
@@ -689,7 +724,8 @@ async function advance(room: RoomRow, track: TrackRow, positioned: TrackRow[]) {
     return;
   }
   if (isLast) {
-    await s.transitionRoom(room.id, "playing", { status: "finished" });
+    // Une seule transition passe : les statistiques ne sont comptées qu'une fois par partie.
+    if (await s.transitionRoom(room.id, "playing", { status: "finished" })) await recordStats(room);
     return;
   }
   const next = positioned[room.current_index + 1];
@@ -779,6 +815,58 @@ export async function vote(code: string, token: string | null, body: { trackId?:
   return { ms: answerMs(row, track) };
 }
 
+/**
+ * Pouce sur le morceau en cours : 1 (j'aime), -1 (j'aime pas) ou 0 (retirer). Possible pendant le vote
+ * et la révélation. Chacun ne voit que le sien jusqu'à la révélation : rien n'aide à deviner.
+ */
+export async function rate(code: string, token: string | null, body: { trackId?: unknown; value?: unknown }) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireStatus(room, "playing");
+  const { track } = await currentTrack(room);
+  if (!track || track.id !== body.trackId) throw new GameError(409, "Ce morceau est déjà passé.");
+  if (track.starts_at && Date.now() < track.starts_at - 1000) throw new GameError(409, "Attends le début de l'extrait.");
+  const value = Number(body.value);
+  if (value === 0) await store().deleteRating(track.id, me.id);
+  else if (value === 1 || value === -1) {
+    await store().setRating({ id: randomUUID(), room_id: room.id, track_id: track.id, player_id: me.id, value, created_at: nowIso() });
+  } else throw new GameError(400, "Pouce invalide.");
+  await store().updateRoom(room.id, {});
+}
+
+type RatingLike = { track_id: string; player_id: string; value: 1 | -1 };
+
+/** La partie vue par les titres et les statistiques : morceaux révélés, votes notés, pouces. */
+function finishedGame(players: PlayerRow[], tracks: TrackRow[], votes: VoteRow[], ratings: RatingLike[]): FinishedGame {
+  const revealed = tracks.filter((t) => t.position !== null && (t.status === "revealed" || t.status === "scoreboard"));
+  const byId = new Map(revealed.map((t) => [t.id, t]));
+  return {
+    players: players.map((p) => ({ id: p.id, personId: p.person_id })),
+    tracks: revealed.map((t) => ({ id: t.id, owners: t.owners, genre: t.genre ?? null })),
+    votes: votes
+      .filter((v) => byId.has(v.track_id) && v.points !== null)
+      .map((v) => ({ trackId: v.track_id, playerId: v.player_id, votedPerson: v.voted_person, ms: answerMs(v, byId.get(v.track_id)!), points: v.points ?? 0 })),
+    ratings: ratings.filter((r) => byId.has(r.track_id)).map((r) => ({ trackId: r.track_id, playerId: r.player_id, value: r.value })),
+  };
+}
+
+/** Fin de partie : ajoute la partie aux statistiques de chaque joueur (une seule fois, voir advance). */
+async function recordStats(room: RoomRow) {
+  try {
+    const s = store();
+    const [players, tracks, votes, ratings] = await Promise.all([s.listPlayers(room.id), s.listTracks(room.id), s.listVotes(room.id), s.listRatings(room.id)]);
+    const game = finishedGame(players, tracks, votes, ratings);
+    if (game.tracks.length === 0 || game.players.length === 0) return;
+    const previous = await s.getPersonStats(game.players.map((p) => p.personId));
+    // Titres désactivés dans les réglages du salon : aucun n'est décerné, donc aucun n'est compté.
+    const titles = settingsOf(room).titles ? computeTitles(game, settingsOf(room).mode) : [];
+    await s.savePersonStats(applyGame(previous, game, titles, nowIso()));
+  } catch (e) {
+    // Les statistiques ne doivent jamais bloquer la fin d'une partie.
+    console.error("Statistiques non enregistrées :", e);
+  }
+}
+
 /** Premier vote d'un joueur : le chrono perd 10 s, sans descendre sous 5 s pour les autres. */
 async function cutVoteTime(room: RoomRow, trackId: string) {
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -825,15 +913,69 @@ export async function restart(code: string, token: string | null) {
   await store().updateRoom(room.id, { status: "lobby", prep: null, notes: [], played, current_index: 0 });
 }
 
-/** Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent). */
+/**
+ * Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent).
+ * Mode difficile : pendant le vote, pas de son si on a trouvé des paroles (`later` : il viendra à la
+ * révélation, qui le redemande). Sans paroles, l'extrait passe normalement.
+ */
 export async function previewFor(code: string, token: string | null) {
   const room = await loadRoom(code);
   await auth(room, token);
   requireStatus(room, "playing");
   const { track } = await currentTrack(room);
   if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  if (settingsOf(room).mode === "lyrics") {
+    if (track.status === "voting" || track.status === "pending") {
+      if (await lyricsExcerpt(track)) return { trackId: track.id, url: null, startsAt: null, later: true };
+    } else {
+      const fresh = await getTrack(track.deezer_id);
+      // Sans paroles, l'extrait passe depuis le début du vote : il continue, il ne repart pas de zéro.
+      if (!(await lyricsExcerpt(track))) return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at, later: false };
+      // Avec paroles, le son part au moment de la révélation, en même temps sur tous les PC.
+      return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
+    }
+  }
+  if (settingsOf(room).mode === "cover") {
+    // Mode pochette : pas de son pendant le vote, il part à la révélation sur tous les PC.
+    if (track.status === "voting" || track.status === "pending") return { trackId: track.id, url: null, startsAt: null, later: true };
+    const fresh = await getTrack(track.deezer_id);
+    return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
+  }
   const fresh = await getTrack(track.deezer_id);
-  return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at };
+  return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at, later: false };
+}
+
+/**
+ * Mode pochette : la vignette floue du morceau en cours. Le serveur choisit la netteté d'après
+ * l'heure (impossible de demander la version nette en avance) et n'envoie jamais l'adresse de la
+ * vraie pochette, qui n'arrive qu'à la révélation, avec le reste du morceau.
+ */
+export async function blurredCoverFor(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  await auth(room, token);
+  requireStatus(room, "playing");
+  if (settingsOf(room).mode !== "cover") throw new GameError(409, "Cette partie ne se joue pas avec les pochettes.");
+  const { track } = await currentTrack(room);
+  if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  const revealed = track.status === "revealed" || track.status === "scoreboard";
+  const stage = revealed ? 2 : coverStage(Date.now(), track.starts_at, track.vote_ends_at);
+  return { trackId: track.id, stage, ...(await tinyCover(track.cover, COVER_SIZES[stage])) };
+}
+
+/**
+ * Mode difficile : quelques lignes de paroles du morceau en cours, titre et artiste cachés.
+ * Les mots cachés ne sont envoyés qu'à la révélation. `lines` null : pas de paroles trouvées.
+ */
+export async function lyricsFor(code: string, token: string | null): Promise<LyricsView> {
+  const room = await loadRoom(code);
+  await auth(room, token);
+  requireStatus(room, "playing");
+  if (settingsOf(room).mode !== "lyrics") throw new GameError(409, "Cette partie se joue avec le son, pas avec les paroles.");
+  const { track } = await currentTrack(room);
+  if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  const lines = await lyricsExcerpt(track);
+  const revealed = track.status === "revealed" || track.status === "scoreboard";
+  return { trackId: track.id, lines: lines && (revealed ? lines : redact(lines)), revealed };
 }
 
 // ---------------------------------------------------------------------------
@@ -850,7 +992,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   // Une phase est terminée (temps de vote écoulé, tout le monde a voté, enchaînement automatique) : on avance.
   if (await tick(room)) room = await loadRoom(code);
   const settings = settingsOf(room);
-  const [players, picks, votes] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id)]);
+  const [players, picks, votes, ratings] = await Promise.all([s.listPlayers(room.id), s.listPicks(room.id), s.listVotes(room.id), s.listRatings(room.id)]);
   const me = token ? (players.find((p) => p.token === token) ?? null) : null;
   const now = Date.now();
   const absentIds = new Set(players.filter((p) => p.id !== me?.id && isAbsent(p, now)).map((p) => p.id));
@@ -865,6 +1007,7 @@ export async function getState(code: string, token: string | null): Promise<Room
   let candidates = contributors(room, picks, persons);
   let round: RoomState["round"] = null;
   let recap: RoomState["recap"] = null;
+  let titles: RoomState["titles"] = null;
   let prepView: RoomState["prep"] = null;
 
   if (room.status === "preparing" && room.prep) {
@@ -895,6 +1038,7 @@ export async function getState(code: string, token: string | null): Promise<Room
         isLast: room.current_index + 1 >= positioned.length,
         myVote: myRow?.voted_person ?? null,
         myVoteMs: myRow ? answerMs(myRow, track) : null,
+        myRating: ratings.find((r) => r.track_id === track.id && r.player_id === me.id)?.value ?? null,
         votedPlayerIds: settings.showVoteCount || revealed ? trackVotes.filter((v) => v.voted_person !== NO_VOTE).map((v) => v.player_id) : undefined,
         reveal: revealed
           ? {
@@ -903,6 +1047,8 @@ export async function getState(code: string, token: string | null): Promise<Room
               album: track.album,
               cover: track.cover,
               owners: track.owners,
+              genre: track.genre ?? null,
+              ratings: ratings.filter((r) => r.track_id === track.id).map((r) => ({ playerId: r.player_id, value: r.value })),
               votes: trackVotes.map((v) => ({
                 playerId: v.player_id,
                 personId: v.voted_person,
@@ -926,8 +1072,12 @@ export async function getState(code: string, token: string | null): Promise<Room
             artist: t.artist,
             cover: t.cover,
             foundBy: votes.filter((v) => v.track_id === t.id && t.owners.includes(v.voted_person)).map((v) => v.player_id),
+            likes: ratings.filter((r) => r.track_id === t.id && r.value > 0).length,
+            dislikes: ratings.filter((r) => r.track_id === t.id && r.value < 0).length,
+            genre: t.genre ?? null,
           })),
       }));
+      titles = settings.titles ? computeTitles(finishedGame(players, positioned, votes, ratings), settings.mode) : null;
     }
   }
 
@@ -983,5 +1133,6 @@ export async function getState(code: string, token: string | null): Promise<Room
     round,
     scores,
     recap,
+    titles,
   };
 }
