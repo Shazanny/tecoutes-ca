@@ -11,8 +11,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
+rem Le jeu doit etre arrete : sinon npm ci et le build modifient des fichiers qu'il utilise.
+node scripts\serveur-arrete.mjs
+if errorlevel 1 (
+  pause
+  exit /b 1
+)
+
 echo Sauvegarde des profils avant la mise a jour...
 call npm run sauvegarde -- --garder 10
+if errorlevel 1 (
+  echo.
+  echo La sauvegarde a echoue : la mise a jour s'arrete, rien n'a ete touche.
+  pause
+  exit /b 1
+)
 
 echo.
 echo Recuperation de la derniere version stable...

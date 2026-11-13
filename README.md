@@ -51,8 +51,9 @@ npm install
 premier lancement : après un `git pull`, lancer `npm install` à la main.
 
 **Le plus simple pour le PC serveur** : `make maj`, ou un double-clic sur `mettre-a-jour.cmd` sous
-Windows. Il sauvegarde les profils (voir plus bas), passe sur `main` (la version stable), récupère
-la dernière version, réinstalle les dépendances et construit le jeu. Ensuite, `lancer.cmd` ou `make`.
+Windows. Il vérifie que le jeu est arrêté, sauvegarde les profils (voir plus bas) et s'arrête si la
+sauvegarde échoue, puis passe sur `main` (la version stable), récupère la dernière version, réinstalle
+les dépendances et construit le jeu. Ensuite, `lancer.cmd` ou `make`.
 
 ## Lancer une partie
 

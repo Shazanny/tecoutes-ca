@@ -29,8 +29,10 @@ pare-feu:
 	npm run pare-feu
 
 # Met le PC serveur à jour : sauvegarde des profils, dernière version stable (main), dépendances, build.
+# S'arrête si le jeu tourne encore ou si la sauvegarde échoue.
 maj:
-	-npm run sauvegarde -- --garder 10
+	node scripts/serveur-arrete.mjs
+	npm run sauvegarde -- --garder 10
 	git switch main
 	git pull --ff-only
 	npm ci
