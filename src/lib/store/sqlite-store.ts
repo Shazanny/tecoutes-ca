@@ -275,6 +275,15 @@ export function createSqliteStore(file: string, sqlite: SqliteModule = loadSqlit
         if (a) q("update accounts set data = ? where id = ?").run(json(Object.assign(a, patch, { updated_at: now() })), id);
       });
     },
+    async recordLoginAttempt(id, at, since, keep) {
+      return tx(() => {
+        const a = one<AccountRow>("select data from accounts where id = ?", id);
+        if (!a) return null;
+        a.failed_logins = [...(a.failed_logins ?? []).filter((t) => t >= since), at].slice(-keep);
+        q("update accounts set data = ? where id = ?").run(json(a), id);
+        return a.failed_logins;
+      });
+    },
     async deleteAccount(id) {
       tx(() => {
         q("delete from library_files where account_id = ?").run(id);

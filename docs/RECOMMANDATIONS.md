@@ -77,6 +77,10 @@ Le jeu tourne sur le PC de l'un d'entre nous, la « mise en prod » c'est donc `
   fait 4 caractères minimum. Sans risque en réseau local, mais dès que le jeu est en ligne : par exemple
   10 essais par profil et par IP toutes les 10 minutes (un compteur en base avec Supabase), et 6 caractères
   minimum pour les nouveaux mots de passe. **→ #44.**
+- [ ] 🟢 **Avant une mise en ligne : la limite d'essais par adresse IP en plus du profil.** Depuis #44,
+  n'importe qui peut bloquer le profil d'un pote pendant 10 minutes en tapant 10 faux mots de passe
+  (remarque de Lenny et Shaleena). Entre nous c'est une blague ; en ligne, compter aussi les essais par
+  IP (et ne bloquer que l'IP fautive) éviterait ça.
 - [x] 🟠 **Routes `GET` seules et `respond()`** : avec `cacheComponents`, Next essaie de pré-générer une route
   `GET` sans segment dynamique. Lire `req.headers` ou `req.url` interrompt ce pré-rendu, et il ne faut pas
   que `respond()` attrape cette interruption (le build l'affiche comme une erreur). La règle : lire les

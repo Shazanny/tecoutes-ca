@@ -1,36 +1,38 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { lockedFor, MAX_FAILURES, recentFailures, waitText, WINDOW_MS, withFailure } from "./login-throttle";
+import { MAX_ATTEMPTS, recentAttempts, waitAfterAttempt, waitText, WINDOW_MS } from "./login-throttle";
 
 const NOW = 1_800_000_000_000;
-const fails = (n: number, start = NOW - 60_000, step = 1_000) => Array.from({ length: n }, (_, i) => start + i * step);
+/** n essais, le dernier à NOW (celui qu'on vient de compter). */
+const attempts = (n: number, step = 1_000) => Array.from({ length: n }, (_, i) => NOW - (n - 1 - i) * step);
 
 describe("limite d'essais", () => {
-  test("moins de 10 erreurs : on peut essayer", () => {
-    assert.equal(lockedFor(fails(MAX_FAILURES - 1), NOW), 0);
-    assert.equal(lockedFor(undefined, NOW), 0);
+  test("jusqu'à 10 essais dans la fenêtre : on vérifie le mot de passe", () => {
+    assert.equal(waitAfterAttempt(attempts(1), NOW), 0);
+    assert.equal(waitAfterAttempt(attempts(MAX_ATTEMPTS), NOW), 0);
+    assert.equal(waitAfterAttempt(undefined, NOW), 0);
   });
 
-  test("10 erreurs dans la fenêtre : bloqué jusqu'à ce que la plus ancienne sorte", () => {
-    const list = fails(MAX_FAILURES);
-    assert.equal(lockedFor(list, NOW), list[0] + WINDOW_MS - NOW);
-    assert.equal(lockedFor(list, list[0] + WINDOW_MS), 0);
+  test("le 11e essai est refusé jusqu'à ce que le plus ancien sorte de la fenêtre", () => {
+    const list = attempts(MAX_ATTEMPTS + 1);
+    assert.equal(waitAfterAttempt(list, NOW), list[0] + WINDOW_MS - NOW);
+    // Une fois le plus ancien sorti, il reste 10 essais : le suivant passe.
+    assert.equal(waitAfterAttempt(list, list[0] + WINDOW_MS), 0);
   });
 
-  test("les vieilles erreurs ne comptent plus", () => {
-    const old = fails(MAX_FAILURES, NOW - WINDOW_MS - 120_000);
-    assert.equal(lockedFor(old, NOW), 0);
-    assert.deepEqual(recentFailures(old, NOW), []);
+  test("50 essais d'un coup : tous sauf les 10 premiers sont refusés", () => {
+    const list = Array.from({ length: 50 }, () => NOW);
+    for (let k = 1; k <= 50; k++) assert.equal(waitAfterAttempt(list.slice(0, k), NOW) > 0, k > MAX_ATTEMPTS);
+  });
+
+  test("les vieux essais ne comptent plus", () => {
+    const old = attempts(MAX_ATTEMPTS + 5).map((t) => t - WINDOW_MS - 120_000);
+    assert.equal(waitAfterAttempt([...old, NOW], NOW), 0);
+    assert.deepEqual(recentAttempts(old, NOW), []);
   });
 
   test("une heure dans le futur (horloge déréglée) est ignorée", () => {
-    assert.deepEqual(recentFailures([NOW + 5_000], NOW), []);
-  });
-
-  test("withFailure ajoute l'erreur et oublie les anciennes", () => {
-    const list = withFailure([NOW - WINDOW_MS - 1, NOW - 10], NOW);
-    assert.deepEqual(list, [NOW - 10, NOW]);
-    assert.equal(withFailure(fails(40), NOW).length, MAX_FAILURES * 2);
+    assert.deepEqual(recentAttempts([NOW + 5_000], NOW), []);
   });
 
   test("texte d'attente", () => {

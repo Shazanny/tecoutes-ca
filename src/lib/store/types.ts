@@ -151,7 +151,10 @@ export type AccountRow = {
   password_hash: string;
   /** Empreintes SHA-256 des jetons de session encore valides. */
   session_hashes: string[];
-  /** Heures (ms) des derniers mots de passe faux, pour limiter les essais (login-throttle.ts). */
+  /**
+   * Heures (ms) des derniers essais de mot de passe, pour limiter les essais (login-throttle.ts).
+   * Chaque essai est compté avant la vérification ; la liste est vidée quand le mot de passe est bon.
+   */
   failed_logins?: number[];
   /** Type MIME de la photo de profil, null sans photo. */
   avatar_type: string | null;
@@ -236,6 +239,12 @@ export interface Store {
   /** false si l'identifiant est déjà pris. */
   insertAccount(row: AccountRow): Promise<boolean>;
   updateAccount(id: string, patch: AccountPatch): Promise<void>;
+  /**
+   * Compte un essai de mot de passe en une seule opération : ajoute `at` à `failed_logins`, oublie
+   * les heures avant `since`, garde les `keep` dernières, et renvoie la liste à jour (null si le
+   * profil n'existe pas). Des essais envoyés en même temps ne peuvent donc pas s'écraser.
+   */
+  recordLoginAttempt(id: string, at: number, since: number, keep: number): Promise<number[] | null>;
   /** Supprime aussi les fichiers importés et la photo. */
   deleteAccount(id: string): Promise<void>;
 

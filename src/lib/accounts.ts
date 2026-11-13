@@ -6,7 +6,7 @@ import { importFile, mergeTracks } from "./import";
 import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
-import { lockedFor, waitText, withFailure } from "./login-throttle";
+import { KEEP, waitAfterAttempt, waitText, WINDOW_MS } from "./login-throttle";
 import type { AccountView, ImportResult } from "./types";
 
 // Profils : prénom + mot de passe (pas d'e-mail), photo et bibliothèques importées en CSV.
@@ -133,16 +133,18 @@ export async function login(body: { id?: unknown; password?: unknown }) {
   const password = cleanPassword(body.password);
   const account = await store().getAccount(id);
   if (account) {
-    // Trop d'essais ratés récemment : on ne vérifie même pas le mot de passe.
+    // L'essai est compté tout de suite, en une seule opération du stockage, avant le scrypt : des
+    // essais envoyés en même temps ne peuvent pas s'écraser et passer à travers la limite.
     const now = Date.now();
-    const wait = lockedFor(account.failed_logins, now);
-    if (wait > 0) throw new GameError(429, `Trop de mots de passe faux pour ce profil : réessaie ${waitText(wait)}.`);
-    if (!(await checkPassword(password, account.password_hash))) {
-      await store().updateAccount(id, { failed_logins: withFailure(account.failed_logins, now) });
-      throw new GameError(401, "Mot de passe incorrect.");
-    }
-    if (account.failed_logins?.length) await store().updateAccount(id, { failed_logins: [] });
-    return { id, token: await openSession({ ...account, failed_logins: [] }), claimed: false };
+    const attempts = await store().recordLoginAttempt(id, now, now - WINDOW_MS, KEEP);
+    const wait = waitAfterAttempt(attempts, now);
+    if (wait > 0) throw new GameError(429, `Trop d'essais de mot de passe pour ce profil : réessaie ${waitText(wait)}.`);
+    if (!(await checkPassword(password, account.password_hash))) throw new GameError(401, "Mot de passe incorrect.");
+    // Bon mot de passe : on repart de zéro. Session ouverte sur le profil relu (la liste des sessions
+    // a pu changer pendant le scrypt).
+    await store().updateAccount(id, { failed_logins: [] });
+    const fresh = (await store().getAccount(id)) ?? account;
+    return { id, token: await openSession(fresh), claimed: false };
   }
   const builtin = builtinPersons().find((p) => p.id === id);
   if (!builtin) throw new GameError(404, "Ce profil n'existe pas.");

@@ -182,6 +182,17 @@ for (const kind of ["fichiers", "sqlite"] as const) {
       assert.equal((await s().cacheGet([key, "absente"])).size, 1);
     });
 
+    test("essais de mot de passe : comptés en une seule opération, même envoyés en même temps", async () => {
+      const id = uid("essais").replace(/[^a-z0-9-]/g, "");
+      await s().insertAccount(account(id));
+      assert.equal(await s().recordLoginAttempt("personne", 1, 0, 20), null);
+      // 30 essais simultanés : aucun ne doit en écraser un autre.
+      await Promise.all(Array.from({ length: 30 }, (_, i) => s().recordLoginAttempt(id, 1_000 + i, 0, 100)));
+      assert.equal((await s().getAccount(id))?.failed_logins?.length, 30);
+      // Les heures avant `since` sont oubliées, et on garde les `keep` dernières.
+      assert.deepEqual(await s().recordLoginAttempt(id, 2_000, 1_025, 3), [1_028, 1_029, 2_000]);
+    });
+
     test("profils : création unique, mise à jour, fichiers importés, photo, suppression complète", async () => {
       const id = uid("acc").replace(/[^a-z0-9-]/g, "");
       assert.equal(await s().insertAccount(account(id)), true);
