@@ -2,6 +2,12 @@
 
 export type AudioMode = "all" | "host";
 
+/**
+ * "audio" : l'extrait passe pendant le vote (classique).
+ * "lyrics" : mode difficile, quelques lignes de paroles à la place du son ; l'extrait passe à la révélation.
+ */
+export type GameMode = "audio" | "lyrics";
+
 export type Settings = {
   /** Nombre de morceaux tirés par personne présente. */
   tracksPerPerson: number;
@@ -13,6 +19,8 @@ export type Settings = {
   voteSeconds: number;
   /** Enchaîner tout seul révélation → classement → manche suivante. */
   autoAdvance: boolean;
+  /** Classique (extrait audio) ou difficile (paroles). */
+  mode: GameMode;
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +29,7 @@ export const DEFAULT_SETTINGS: Settings = {
   audioMode: "all",
   voteSeconds: 30,
   autoAdvance: true,
+  mode: "audio",
 };
 
 export const VOTE_SECONDS_CHOICES = [15, 20, 30, 45, 0] as const;
@@ -102,6 +111,15 @@ export type PublicPlayer = {
 };
 
 export type PickView = { id: string; title: string; artist: string; cover: string | null };
+
+/**
+ * Un bout de ligne des paroles (mode difficile). `hidden` : mot du titre ou de l'artiste. Pendant le
+ * vote, son texte n'est pas envoyé (seulement sa longueur, `size`) ; il apparaît à la révélation.
+ */
+export type LyricPart = { text: string; hidden?: boolean; size?: number };
+
+/** Paroles du morceau en cours. `lines` vide (null) : pas de paroles trouvées, l'extrait audio prend le relais. */
+export type LyricsView = { trackId: string; lines: LyricPart[][] | null; revealed: boolean };
 
 export type RevealView = {
   title: string;

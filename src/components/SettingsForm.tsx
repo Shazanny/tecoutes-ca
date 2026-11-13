@@ -6,6 +6,26 @@ import { Stepper, Toggle } from "./ui";
 export function SettingsForm({ value, onChange, disabled = false }: { value: Settings; onChange: (s: Settings) => void; disabled?: boolean }) {
   return (
     <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
+      <div>
+        <p className="mb-2 text-sm">Mode de jeu</p>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {(
+            [
+              ["audio", "Classique", "Un extrait de 30 s passe pendant le vote."],
+              ["lyrics", "Difficile : les paroles", "Quelques lignes de paroles, titre et artiste cachés. Le son passe à la révélation."],
+            ] as const
+          ).map(([mode, title, hint]) => (
+            <label
+              key={mode}
+              className={`cursor-pointer rounded-lg border p-3 text-sm ${value.mode === mode ? "border-accent bg-accent-soft" : "border-line bg-surface-2"}`}
+            >
+              <input type="radio" name="gameMode" className="sr-only" checked={value.mode === mode} onChange={() => onChange({ ...value, mode })} />
+              <span className="block font-semibold">{title}</span>
+              <span className="block text-xs text-muted">{hint}</span>
+            </label>
+          ))}
+        </div>
+      </div>
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm">Morceaux par personne</p>

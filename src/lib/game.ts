@@ -2,12 +2,14 @@ import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
+import { lyricsExcerpt } from "./lyrics";
+import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
 import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { trackKey } from "./text";
-import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -62,6 +64,7 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
       ? Number(input?.voteSeconds)
       : base.voteSeconds,
     autoAdvance: typeof input?.autoAdvance === "boolean" ? input.autoAdvance : base.autoAdvance,
+    mode: input?.mode === "lyrics" || input?.mode === "audio" ? input.mode : base.mode,
   };
 }
 
@@ -825,15 +828,44 @@ export async function restart(code: string, token: string | null) {
   await store().updateRoom(room.id, { status: "lobby", prep: null, notes: [], played, current_index: 0 });
 }
 
-/** Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent). */
+/**
+ * Lien d'extrait tout frais, demandé juste avant de jouer (les liens Deezer expirent).
+ * Mode difficile : pendant le vote, pas de son si on a trouvé des paroles (`later` : il viendra à la
+ * révélation, qui le redemande). Sans paroles, l'extrait passe normalement.
+ */
 export async function previewFor(code: string, token: string | null) {
   const room = await loadRoom(code);
   await auth(room, token);
   requireStatus(room, "playing");
   const { track } = await currentTrack(room);
   if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  if (settingsOf(room).mode === "lyrics") {
+    if (track.status === "voting" || track.status === "pending") {
+      if (await lyricsExcerpt(track)) return { trackId: track.id, url: null, startsAt: null, later: true };
+    } else {
+      const fresh = await getTrack(track.deezer_id);
+      // Le son part au moment de la révélation, en même temps sur tous les PC.
+      return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
+    }
+  }
   const fresh = await getTrack(track.deezer_id);
-  return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at };
+  return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at, later: false };
+}
+
+/**
+ * Mode difficile : quelques lignes de paroles du morceau en cours, titre et artiste cachés.
+ * Les mots cachés ne sont envoyés qu'à la révélation. `lines` null : pas de paroles trouvées.
+ */
+export async function lyricsFor(code: string, token: string | null): Promise<LyricsView> {
+  const room = await loadRoom(code);
+  await auth(room, token);
+  requireStatus(room, "playing");
+  if (settingsOf(room).mode !== "lyrics") throw new GameError(409, "Cette partie se joue avec le son, pas avec les paroles.");
+  const { track } = await currentTrack(room);
+  if (!track) throw new GameError(404, "Pas de morceau en cours.");
+  const lines = await lyricsExcerpt(track);
+  const revealed = track.status === "revealed" || track.status === "scoreboard";
+  return { trackId: track.id, lines: lines && (revealed ? lines : redact(lines)), revealed };
 }
 
 // ---------------------------------------------------------------------------

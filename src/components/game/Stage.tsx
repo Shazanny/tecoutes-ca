@@ -10,6 +10,7 @@ import { ErrorText } from "../ui";
 import type { AudioEngine } from "../useAudio";
 import { Intro } from "./Intro";
 import { Leaderboard } from "./Leaderboard";
+import { useLyrics } from "./Lyrics";
 import { Question } from "./Question";
 import { Reveal } from "./Reveal";
 import { screen, useServerNow } from "./shared";
@@ -36,6 +37,12 @@ export function Stage({
   const shouldPlay = state.settings.audioMode === "all" || me.isHost;
   const { playAt, stop, fadeOut } = audio;
   const trackId = round?.trackId;
+  // Mode difficile : les paroles pendant le vote, le son à la révélation (s'il y a des paroles).
+  const lyricsMode = state.settings.mode === "lyrics";
+  const revealedRound = round?.status === "revealed" || round?.status === "scoreboard";
+  const lyrics = useLyrics(state.code, trackId, revealedRound, lyricsMode);
+  // Heure serveur où l'extrait en cours a démarré (début du vote, ou révélation en mode difficile).
+  const [playFrom, setPlayFrom] = useState<number | null>(null);
 
   const phase: Phase | null = !round
     ? null
@@ -47,24 +54,31 @@ export function Stage({
         ? "reveal"
         : "leaderboard";
 
-  // Lien d'extrait demandé juste avant de jouer (les liens Deezer expirent).
+  // Lien d'extrait demandé juste avant de jouer (les liens Deezer expirent). En mode difficile, on le
+  // redemande à la révélation : pendant le vote, le serveur ne le donne pas s'il y a des paroles.
+  const audioStep = lyricsMode && revealedRound ? "reveal" : "vote";
   useEffect(() => {
     if (!trackId || !shouldPlay) {
       stop();
       return;
     }
     let cancelled = false;
-    api<{ trackId: string; url: string | null; startsAt: number | null }>(`/api/rooms/${state.code}/preview`, { code: state.code })
+    if (audioStep === "vote") stop();
+    api<{ trackId: string; url: string | null; startsAt: number | null; later?: boolean }>(`/api/rooms/${state.code}/preview`, { code: state.code })
       .then((r) => {
-        if (cancelled || r.trackId !== trackId) return;
+        if (cancelled || r.trackId !== trackId || r.later) return;
         if (!r.url) setAudioNote({ trackId, text: "Extrait indisponible pour ce morceau." });
-        else playAt(r.url, r.startsAt ?? serverNow(), serverNow);
+        else {
+          const at = r.startsAt ?? serverNow();
+          setPlayFrom(at);
+          playAt(r.url, at, serverNow);
+        }
       })
       .catch(() => !cancelled && setAudioNote({ trackId, text: "Impossible de charger l'extrait." }));
     return () => {
       cancelled = true;
     };
-  }, [trackId, shouldPlay, state.code, playAt, stop, serverNow]);
+  }, [trackId, audioStep, shouldPlay, state.code, playAt, stop, serverNow]);
 
   useEffect(() => () => stop(), [stop]);
 
@@ -95,6 +109,8 @@ export function Stage({
       }
     : undefined;
 
+  // Paroles affichées : pas de son à réécouter pendant le vote.
+  const hideReplay = lyrics !== "off" && (lyrics === "loading" || lyrics.lines !== null);
   const myScore = state.scores.find((s) => s.playerId === me.playerId);
   const shownScore = (myScore?.points ?? 0) - (phase === "reveal" ? (myScore?.roundPoints ?? 0) : 0);
 
@@ -126,7 +142,7 @@ export function Stage({
                 aria-label="Volume"
                 className="w-20 accent-[var(--color-accent)]"
               />
-              {phase === "question" && (
+              {phase === "question" && !hideReplay && (
                 <button className="text-muted hover:text-text" onClick={audio.replay} title="Réécouter depuis le début (sur ce PC seulement)">
                   <RotateCcw size={16} />
                 </button>
@@ -140,7 +156,7 @@ export function Stage({
       </div>
 
       {shouldPlay && audio.blocked && phase !== "leaderboard" && (
-        <button className="btn btn-primary w-full" onClick={() => audio.resume(round.startsAt, serverNow)}>
+        <button className="btn btn-primary w-full" onClick={() => audio.resume(playFrom ?? round.startsAt, serverNow)}>
           Le navigateur a bloqué le son : cliquer pour l&apos;activer
         </button>
       )}
@@ -149,8 +165,8 @@ export function Stage({
       <AnimatePresence mode="wait">
         <motion.section key={`${round.trackId}:${phase}`} {...screen} className="card p-5 sm:p-8">
           {phase === "intro" && <Intro round={round} now={now} />}
-          {phase === "question" && <Question state={state} round={round} now={now} playing={shouldPlay} />}
-          {phase === "reveal" && <Reveal state={state} round={round} now={now} onNext={next} />}
+          {phase === "question" && <Question state={state} round={round} now={now} playing={shouldPlay} lyrics={lyrics} />}
+          {phase === "reveal" && <Reveal state={state} round={round} now={now} onNext={next} lyrics={lyrics} />}
           {phase === "leaderboard" && <Leaderboard state={state} round={round} now={now} onNext={next} />}
         </motion.section>
       </AnimatePresence>
