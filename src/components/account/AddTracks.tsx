@@ -25,6 +25,8 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
   const [results, setResults] = useState<TrackCandidate[] | null>(null);
   const [added, setAdded] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
+  // Un seul ajout à la fois : deux ajouts en même temps réécriraient le même fichier.
+  const [adding, setAdding] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const kind = q.trim() ? parseMusicLink(q).kind : "search";
@@ -46,6 +48,8 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
   };
 
   const add = async (t: TrackCandidate) => {
+    if (adding !== null) return;
+    setAdding(t.deezerId);
     setError("");
     try {
       const r = await api<{ added: number; already: number }>("/api/accounts/me/tracks", { body: { deezerIds: [t.deezerId] }, account: true });
@@ -54,6 +58,8 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
       onChange();
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      setAdding(null);
     }
   };
 
@@ -102,9 +108,16 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
                     <span className="block truncate font-medium">{t.title}</span>
                     <span className="block truncate text-xs text-muted">{t.artist}</span>
                   </span>
-                  <button type="button" className="btn btn-ghost px-3" disabled={done} onClick={() => add(t)} aria-label={`Ajouter ${t.title}`}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost px-3"
+                    disabled={done || adding !== null}
+                    onClick={() => add(t)}
+                    aria-label={`Ajouter ${t.title}`}
+                    aria-busy={adding === t.deezerId}
+                  >
                     {done ? <Check size={16} className="text-good" /> : <Plus size={16} />}
-                    {added.has(t.deezerId) ? "Ajouté" : t.owned ? "Déjà là" : "Ajouter"}
+                    {added.has(t.deezerId) ? "Ajouté" : t.owned ? "Déjà là" : adding === t.deezerId ? "Ajout…" : "Ajouter"}
                   </button>
                 </li>
               );

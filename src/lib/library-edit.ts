@@ -136,16 +136,16 @@ export async function addTracks(token: string | null, body: { deezerIds?: unknow
 
   const store = getStore();
   // Déjà dans la bibliothèque visible (titres d'origine retirés exclus) : rien à ajouter.
-  const { files, excluded, keys: known } = await visibleKeys(account);
-  const manual = files.find((f) => f.report.encoding === MANUAL_ENCODING);
+  const { keys: known } = await visibleKeys(account);
 
   const fresh: LibraryTrack[] = [];
+  const restored = new Set<string>(); // titres d'origine retirés, que cet ajout remet
   let already = 0;
   for (const id of ids) {
     const t = await getTrack(id);
     if (!t) continue;
     const key = trackKey(t.title, t.artist);
-    excluded.delete(key);
+    restored.add(key);
     if (known.has(key) || known.has(`dz:${t.id}`)) {
       already++;
       continue;
@@ -156,7 +156,11 @@ export async function addTracks(token: string | null, body: { deezerIds?: unknow
   if (fresh.length + already === 0) throw new GameError(400, "Ces morceaux n'ont pas d'extrait sur Deezer.");
 
   if (fresh.length) {
-    const tracks = [...(manual?.tracks ?? []), ...fresh];
+    // Relu juste avant d'écrire : un autre ajout a pu passer pendant les appels à Deezer, et on ne
+    // doit pas écraser ses morceaux avec une version lue au début de la requête.
+    const manual = (await store.listLibraryFiles(account.id)).find((f) => f.report.encoding === MANUAL_ENCODING);
+    const inManual = libraryKeys(manual?.tracks ?? []);
+    const tracks = [...(manual?.tracks ?? []), ...fresh.filter((t) => !inManual.has(trackKey(t.title, t.artist)))];
     if (tracks.length > MAX_MANUAL) throw new GameError(400, `${MAX_MANUAL} ajouts à la main maximum : pour plus, importe un CSV.`);
     const row: LibraryFileRow = {
       id: manual?.id ?? randomUUID(),
@@ -168,7 +172,9 @@ export async function addTracks(token: string | null, body: { deezerIds?: unknow
     };
     await store.saveLibraryFile(row);
   }
-  if (excluded.size !== (account.excluded ?? []).length) await store.updateAccount(account.id, { excluded: [...excluded] });
+  // Liste des retraits relue elle aussi, pour ne pas effacer un retrait fait entre-temps.
+  const current = (await store.getAccount(account.id))?.excluded ?? [];
+  if (current.some((k) => restored.has(k))) await store.updateAccount(account.id, { excluded: current.filter((k) => !restored.has(k)) });
   await refreshCount(account.id);
   return { added: fresh.length, already };
 }
@@ -192,7 +198,8 @@ export async function removeTrack(token: string | null, body: { title?: unknown;
     else await store.saveLibraryFile({ ...f, tracks, report: { ...f.report, kept: tracks.length } });
   }
   if (builtinLibrary(account.id).some((t) => trackKey(t.title, t.artist) === key)) {
-    const excluded = new Set(account.excluded ?? []);
+    // Relu : la liste a pu changer depuis le début de la requête.
+    const excluded = new Set((await store.getAccount(account.id))?.excluded ?? []);
     excluded.add(key);
     await store.updateAccount(account.id, { excluded: [...excluded] });
   }

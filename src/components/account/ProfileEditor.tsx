@@ -357,6 +357,7 @@ function Library({ me, onChange }: { me: AccountView; onChange: () => void }) {
   const [removing, setRemoving] = useState<string | null>(null);
 
   const remove = async (t: { title: string; artist: string }) => {
+    if (removing !== null) return; // un retrait à la fois : ils réécrivent les mêmes fichiers
     if (!window.confirm(`Retirer « ${t.title} » de ta bibliothèque ? Il ne sera plus tiré en partie.`)) return;
     setError("");
     setRemoving(`${t.title}|${t.artist}`);
@@ -435,7 +436,7 @@ function Library({ me, onChange }: { me: AccountView; onChange: () => void }) {
                   className="shrink-0 rounded p-1 text-muted opacity-60 transition-opacity hover:text-accent-hover hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 disabled:animate-pulse"
                   title="Retirer de ma bibliothèque"
                   aria-label={`Retirer ${t.title} de ma bibliothèque`}
-                  disabled={removing === `${t.title}|${t.artist}`}
+                  disabled={removing !== null}
                   onClick={() => remove(t)}
                 >
                   <Trash2 size={15} />

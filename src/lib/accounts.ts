@@ -241,7 +241,8 @@ export async function importLibraryFiles(token: string | null, files: File[], re
   let count = existing.length;
   const names = existing.filter((f) => f.id !== replaceId).map((f) => f.filename);
   // Titres déjà connus, pour dire combien sont vraiment nouveaux (le fichier remplacé ne compte pas).
-  const known = libraryKeys([builtinLibrary(account.id), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
+  // Les titres d'origine retirés ne comptent pas comme déjà là : réimportés, ils sont nouveaux.
+  const known = libraryKeys([withoutExcluded(builtinLibrary(account.id), account.excluded), ...existing.filter((f) => f.id !== replaceId).map((f) => f.tracks)].flat());
 
   for (const file of files) {
     const original = file.name.replace(/[\\/]/g, "_").slice(0, 120) || "bibliotheque.csv";
