@@ -297,6 +297,13 @@ export const fileStore: Store = {
       const a = rows.find((x) => x.id === id);
       if (a) Object.assign(a, patch, { updated_at: now() });
     }),
+  recordLoginAttempt: (id, at, since, keep) =>
+    mutateAccounts((rows) => {
+      const a = rows.find((x) => x.id === id);
+      if (!a) return null;
+      a.failed_logins = [...(a.failed_logins ?? []).filter((t) => t >= since), at].slice(-keep);
+      return a.failed_logins;
+    }),
   async deleteAccount(id) {
     await mutateAccounts((rows) => {
       const i = rows.findIndex((a) => a.id === id);

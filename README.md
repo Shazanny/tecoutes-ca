@@ -538,7 +538,7 @@ Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans
 Chacun peut aussi créer son profil depuis le jeu, sans toucher aux fichiers : bouton **Créer mon
 profil** en haut de l'accueil.
 
-- **Création** : un prénom et un mot de passe, pas d'e-mail. Le profil apparaît tout de suite dans
+- **Création** : un prénom et un mot de passe (6 caractères minimum), pas d'e-mail. Le profil apparaît tout de suite dans
   la liste des personnes quand on crée un salon.
 - **Mon style** : une couleur de contour pour sa photo (9 au choix), visible partout dans le jeu,
   et une phrase d'accroche de 60 caractères, affichée sous le pseudo dans le salon.
@@ -568,7 +568,14 @@ profil** en haut de l'accueil.
 - **Mes stats** : parties, bonnes réponses, styles de ses morceaux, titres gagnés (voir « Pouces, titres et statistiques »).
 - Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
 
-Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est
+Les mots de passe sont chiffrés (scrypt). Au-delà de 10 essais de mot de passe en 10 minutes sur un
+même profil, il refuse toute connexion le temps que la fenêtre se vide (`src/lib/login-throttle.ts`) :
+de quoi décourager quelqu'un qui essaierait de deviner, sans gêner une faute de frappe. Chaque essai
+est compté avant la vérification, en une seule opération du stockage : envoyer des essais en même
+temps ne permet pas de passer à travers. Une connexion réussie remet le compteur à zéro. Les heures
+sont gardées sur le profil (`failed_logins`), pas en mémoire : ça marche aussi en ligne.
+Avec Supabase : relancer `supabase/schema.sql` (colonne `accounts.failed_logins` et fonction
+`record_login_attempt`). Les profils sont stockés dans `data/accounts/`, qui n'est
 pas versionné : copier ce dossier pour les garder en changeant de PC. Avec Supabase, ils vont dans
 les tables `accounts`, `account_files` et `account_avatars`.
 </details>

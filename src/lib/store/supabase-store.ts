@@ -200,6 +200,11 @@ export const supabaseStore: Store = {
   async updateAccount(id, patch) {
     check(await db().from("accounts").update({ ...patch, updated_at: nowIso() }).eq("id", id));
   },
+  async recordLoginAttempt(id, at, since, keep) {
+    // Fonction record_login_attempt de supabase/schema.sql : un seul update, atomique.
+    const list = check(await db().rpc("record_login_attempt", { p_id: id, p_at: at, p_since: since, p_keep: keep }));
+    return Array.isArray(list) ? list.map(Number) : null;
+  },
   async deleteAccount(id) {
     // Les fichiers importés et la photo partent avec (on delete cascade).
     check(await db().from("accounts").delete().eq("id", id));
