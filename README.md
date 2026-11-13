@@ -9,6 +9,7 @@
 <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white">
 <img alt="Deezer" src="https://img.shields.io/badge/Extraits-Deezer-a238ff?style=for-the-badge&logo=deezer&logoColor=white">
 <img alt="Supabase facultatif" src="https://img.shields.io/badge/Supabase-facultatif-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white">
+<a href="#licence"><img alt="Code sous licence MIT" src="https://img.shields.io/badge/Code-MIT-f2f2f4?style=for-the-badge"></a>
 
 **Un blind test entre amis où on ne devine pas le titre : on devine *à qui il est*.**<br>
 Le jeu pioche dans vos vraies bibliothèques (Spotify, Deezer, Apple Music, YouTube Music), fait écouter 30 secondes,
@@ -427,3 +428,20 @@ Le parcours complet est dans [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Confidentialité
 
 Le dépôt contient les bibliothèques des joueurs : il doit rester **privé**.
+
+## Licence
+
+Le **code** est sous licence [MIT](LICENSE) : chacun peut le reprendre, le modifier et le partager, à
+condition de garder la mention de licence.
+
+Ne sont **pas** couverts par cette licence, et restent à leurs propriétaires :
+
+- les bibliothèques des joueurs (`data/players/`) et la liste des joueurs (`data/persons.json`) : ce sont
+  des données personnelles ;
+- les photos des joueurs (`public/avatars/`) ;
+- les images du README (`docs/readme/*.svg` et `docs/readme/captures/`), qui contiennent nos photos et
+  des pochettes d'album appartenant à leurs ayants droit. Le script qui les génère
+  (`docs/readme/generer_svg.py`) est du code, donc sous MIT ;
+- les extraits, pochettes et paroles affichés pendant le jeu, qui viennent de Deezer et LRCLIB et ne
+  sont pas dans le dépôt ;
+- les logos des technos (Simple Icons, CC0), qui restent des marques de leurs propriétaires.
