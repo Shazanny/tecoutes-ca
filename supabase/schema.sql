@@ -82,6 +82,8 @@ alter table tracks add column if not exists revealed_at bigint;
 alter table tracks add column if not exists scoreboard_at bigint;
 alter table tracks drop constraint if exists tracks_status_check;
 alter table tracks add constraint tracks_status_check check (status in ('pending', 'voting', 'revealed', 'scoreboard'));
+-- Style Deezer de l'album, cherché à la révélation (statistiques d'écoute).
+alter table tracks add column if not exists genre text;
 
 create table if not exists votes (
   id uuid primary key default gen_random_uuid(),
@@ -121,6 +123,9 @@ create table if not exists accounts (
   updated_at timestamptz not null default now()
 );
 alter table accounts add column if not exists library_base int;
+-- Personnalisation : couleur du contour de la photo et phrase d'accroche.
+alter table accounts add column if not exists color text;
+alter table accounts add column if not exists tagline text;
 
 create table if not exists account_files (
   id uuid primary key,
@@ -144,12 +149,32 @@ create table if not exists room_signals (
   version bigint not null default 0
 );
 
+-- Pouces (j'aime / j'aime pas) posés sur les morceaux pendant la partie.
+create table if not exists ratings (
+  id uuid primary key default gen_random_uuid(),
+  room_id uuid not null references rooms(id) on delete cascade,
+  track_id uuid not null references tracks(id) on delete cascade,
+  player_id uuid not null references players(id) on delete cascade,
+  value smallint not null check (value in (-1, 1)),
+  created_at timestamptz not null default now(),
+  unique (track_id, player_id)
+);
+
+-- Statistiques cumulées de chaque personne (parties, bonnes réponses, styles, titres gagnés).
+-- Elles survivent aux salons, supprimés après 24 h.
+create table if not exists person_stats (
+  person_id text primary key,
+  data jsonb not null default '{}',
+  updated_at timestamptz not null default now()
+);
+
 create index if not exists players_room_idx on players(room_id);
 create index if not exists tracks_room_idx on tracks(room_id);
 create index if not exists votes_room_idx on votes(room_id);
 create index if not exists picks_room_idx on picks(room_id);
 create index if not exists rooms_status_idx on rooms(status, updated_at);
 create index if not exists account_files_account_idx on account_files(account_id);
+create index if not exists ratings_room_idx on ratings(room_id);
 
 alter table rooms enable row level security;
 alter table players enable row level security;
@@ -161,6 +186,8 @@ alter table room_signals enable row level security;
 alter table accounts enable row level security;
 alter table account_files enable row level security;
 alter table account_avatars enable row level security;
+alter table ratings enable row level security;
+alter table person_stats enable row level security;
 
 drop policy if exists "lecture publique des signaux" on room_signals;
 create policy "lecture publique des signaux" on room_signals for select to anon, authenticated using (true);

@@ -3,10 +3,13 @@
 import { Camera, Check, CircleAlert, FileSpreadsheet, LogOut, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/client";
 import { fold } from "@/lib/text";
+import { ProfileStyle } from "./ProfileStyle";
 import type { AccountView, ImportResult } from "@/lib/types";
 import { ErrorText } from "../ui";
+import { StatsPanel } from "./StatsPanel";
 
 const PAGE = 100;
 
@@ -62,6 +65,7 @@ export function ProfileEditor({ session }: { session: AccountSession }) {
   return (
     <div className="space-y-5">
       <Header me={me} onChange={reload} />
+      <StatsPanel />
       <Imports me={me} onChange={reload} />
       <Library me={me} />
       {!me.builtin && <DangerZone />}
@@ -115,7 +119,14 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
           disabled={busy}
         >
           {/* eslint-disable-next-line @next/next/no-img-element -- photo servie par l'API, déjà réduite */}
-          <img src={me.avatar} alt={`Photo de ${me.name}`} width={112} height={112} className="h-28 w-28 rounded-full border border-line bg-surface-2 object-cover" />
+          <img
+            src={me.avatar}
+            alt={`Photo de ${me.name}`}
+            width={112}
+            height={112}
+            className="h-28 w-28 rounded-full border border-line bg-surface-2 object-cover"
+            style={me.color ? { borderColor: me.color, borderWidth: 5 } : undefined}
+          />
           <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/55 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
             <Camera size={26} />
           </span>
@@ -150,6 +161,7 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
               )}
             </h1>
           )}
+          {me.tagline && <p className="text-sm italic text-muted">« {me.tagline} »</p>}
           <p className="text-sm text-muted">
             {me.tracks.length} titre{me.tracks.length > 1 ? "s" : ""} dans ta bibliothèque
           </p>
@@ -175,6 +187,7 @@ function Header({ me, onChange }: { me: AccountView; onChange: () => void }) {
           </div>
         </div>
       </div>
+      <ProfileStyle me={me} onChange={onChange} />
       <ErrorText>{error}</ErrorText>
     </section>
   );
@@ -236,7 +249,10 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
           <h2 className="text-lg font-semibold">Mes musiques</h2>
           <p className="text-sm text-muted">
             Exports Spotify, Deezer, Apple Music ou YouTube Music en CSV. Un CSV avec quelques titres suffit pour en ajouter : ils
-            rejoignent ta liste, sans doublons.
+            rejoignent ta liste, sans doublons.{" "}
+            <Link href="/tuto" className="font-semibold text-text underline underline-offset-2">
+              Comment exporter mes musiques ?
+            </Link>
           </p>
         </div>
         <button type="button" className="btn btn-primary shrink-0" onClick={() => input.current?.click()} disabled={busy}>

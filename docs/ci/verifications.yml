@@ -1,0 +1,94 @@
+# Proposition pour .github/workflows/verifications.yml (voir docs/RECOMMANDATIONS.md, section CI).
+# Pour l'appliquer : copier ce fichier à la place de .github/workflows/verifications.yml.
+# Il faut un compte (ou un token) avec le droit « workflow » : gh auth refresh -h github.com -s workflow
+#
+# Changements par rapport à la version actuelle :
+# - tests unitaires (npm test) et tests du moteur (npm run test:moteur) ;
+# - un job qui refuse une PR vers main qui ne vient pas de dev ;
+# - cache du build de Next entre deux exécutions ;
+# - Node 22.12 (version minimale) et 24 (celle qu'on utilise).
+
+name: Vérifications
+
+on:
+  pull_request:
+  push:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+# Un nouveau push sur la même PR annule la vérification en cours.
+concurrency:
+  group: verifications-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Les PR vont vers dev ; seule dev est fusionnée dans main. Les PR empilées (base = une autre branche
+  # de fonctionnalité) passent.
+  cible:
+    name: PR vers dev
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Vérifier la branche visée
+        env:
+          BASE: ${{ github.base_ref }}
+          HEAD: ${{ github.head_ref }}
+        run: |
+          if [ "$BASE" = "main" ] && [ "$HEAD" != "dev" ]; then
+            echo "::error::Cette PR vise main. Change la base pour dev : gh pr edit --base dev"
+            exit 1
+          fi
+          echo "PR de $HEAD vers $BASE : OK"
+
+  verifier:
+    # 22.12 : la version minimale de package.json (stockage par fichiers, node:sqlite n'y est pas sans
+    # option). 24 : celle sur laquelle on joue (stockage SQLite).
+    name: Node ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.12", "24"]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+
+      # Cache de compilation de Next : le build est la partie la plus lente.
+      - uses: actions/cache@v4
+        with:
+          path: .next/cache
+          key: next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**') }}
+          restore-keys: |
+            next-${{ runner.os }}-node${{ matrix.node }}-${{ hashFiles('package-lock.json') }}-
+
+      - name: Installation
+        run: npm ci
+
+      # Lint et types ne dépendent pas de la version de Node : une seule fois.
+      - name: Lint
+        if: matrix.node == '24'
+        run: npm run lint
+
+      - name: Types
+        if: matrix.node == '24'
+        run: npm run typecheck
+
+      - name: Tests unitaires
+        run: npm run test --if-present
+
+      - name: Tests du moteur (faux Deezer, sans réseau)
+        run: npm run test:moteur --if-present
+
+      - name: Lecture des CSV
+        run: npm run test:import
+
+      - name: Build
+        run: npm run build

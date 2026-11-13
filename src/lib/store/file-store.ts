@@ -5,9 +5,10 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { dataDir } from "../paths";
-import type { AccountRow, CacheRow, LibraryFileRow, PickRow, PlayerRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
+import type { AccountRow, CacheRow, LibraryFileRow, PersonStats, PickRow, PlayerRow, RatingRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
-type Db = { rooms: RoomRow[]; players: PlayerRow[]; picks: PickRow[]; tracks: TrackRow[]; votes: VoteRow[] };
+/** `ratings` peut manquer dans un db.json d'une version précédente. */
+type Db = { rooms: RoomRow[]; players: PlayerRow[]; picks: PickRow[]; tracks: TrackRow[]; votes: VoteRow[]; ratings?: RatingRow[] };
 
 const DIR = dataDir("local-db");
 const DB_FILE = join(DIR, "db.json");
@@ -16,6 +17,8 @@ const CACHE_FILE = join(DIR, "deezer-cache.json");
 // Profils créés depuis le jeu : à part des parties, pour pouvoir vider data/local-db sans les perdre.
 const ACCOUNTS_DIR = dataDir("accounts");
 const ACCOUNTS_FILE = join(ACCOUNTS_DIR, "accounts.json");
+// Statistiques cumulées : avec les profils, elles survivent quand on vide data/local-db.
+const STATS_FILE = join(ACCOUNTS_DIR, "stats.json");
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 
 /** Chemin d'un fichier propre à un profil. L'identifiant est vérifié : jamais de « ../ ». */
@@ -86,7 +89,7 @@ async function writeJson(file: string, data: unknown) {
   await rm(tmp, { force: true });
 }
 
-const emptyDb = (): Db => ({ rooms: [], players: [], picks: [], tracks: [], votes: [] });
+const emptyDb = (): Db => ({ rooms: [], players: [], picks: [], tracks: [], votes: [], ratings: [] });
 
 const readDb = () => readJson<Db>(DB_FILE, emptyDb());
 const read = () => withLock(readDb);
@@ -153,6 +156,7 @@ export const fileStore: Store = {
       db.picks = db.picks.filter((r) => !old.has(r.room_id));
       db.tracks = db.tracks.filter((r) => !old.has(r.room_id));
       db.votes = db.votes.filter((r) => !old.has(r.room_id));
+      db.ratings = (db.ratings ?? []).filter((r) => !old.has(r.room_id));
     }),
 
   listRecentRooms: async (since) => (await read()).rooms.filter((r) => r.updated_at >= since),
@@ -163,6 +167,7 @@ export const fileStore: Store = {
       db.picks = db.picks.filter((r) => r.room_id !== id);
       db.tracks = db.tracks.filter((r) => r.room_id !== id);
       db.votes = db.votes.filter((r) => r.room_id !== id);
+      db.ratings = (db.ratings ?? []).filter((r) => r.room_id !== id);
     }),
 
   listPlayers: async (roomId) => (await read()).players.filter((p) => p.room_id === roomId),
@@ -183,6 +188,7 @@ export const fileStore: Store = {
     mutate((db) => {
       db.players = db.players.filter((p) => p.id !== id);
       db.votes = db.votes.filter((v) => v.player_id !== id);
+      db.ratings = (db.ratings ?? []).filter((r) => r.player_id !== id);
     }),
   touchPlayer: (id, at) =>
     mutate((db) => {
@@ -243,11 +249,13 @@ export const fileStore: Store = {
       const set = new Set(ids);
       db.tracks = db.tracks.filter((t) => !set.has(t.id));
       db.votes = db.votes.filter((v) => !set.has(v.track_id));
+      db.ratings = (db.ratings ?? []).filter((r) => !set.has(r.track_id));
     }),
   resetGame: (roomId) =>
     mutate((db) => {
       db.tracks = db.tracks.filter((t) => t.room_id !== roomId);
       db.votes = db.votes.filter((v) => v.room_id !== roomId);
+      db.ratings = (db.ratings ?? []).filter((r) => r.room_id !== roomId);
     }),
 
   listVotes: async (roomId) => (await read()).votes.filter((v) => v.room_id === roomId),
@@ -321,4 +329,28 @@ export const fileStore: Store = {
   async deleteAvatar(accountId) {
     await rm(accountPath("avatars", accountId), { force: true });
   },
+
+  listRatings: async (roomId) => ((await read()).ratings ?? []).filter((r) => r.room_id === roomId),
+  setRating: (row) =>
+    mutate((db) => {
+      const ratings = (db.ratings ??= []);
+      const existing = ratings.find((r) => r.track_id === row.track_id && r.player_id === row.player_id);
+      if (existing) existing.value = row.value;
+      else ratings.push(row);
+    }),
+  deleteRating: (trackId, playerId) =>
+    mutate((db) => {
+      db.ratings = (db.ratings ?? []).filter((r) => !(r.track_id === trackId && r.player_id === playerId));
+    }),
+
+  getPersonStats: async (personIds) => {
+    const all = await withLock(() => readJson<Record<string, PersonStats>>(STATS_FILE, {}, "throw"));
+    return personIds.map((id) => all[id]).filter((s): s is PersonStats => Boolean(s));
+  },
+  savePersonStats: (rows) =>
+    withLock(async () => {
+      const all = await readJson<Record<string, PersonStats>>(STATS_FILE, {}, "throw");
+      for (const r of rows) all[r.person_id] = r;
+      await writeJson(STATS_FILE, all);
+    }),
 };

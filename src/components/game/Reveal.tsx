@@ -9,13 +9,28 @@ import { BASE_POINTS, NO_VOTE, OWNER_PENALTY } from "@/lib/scoring";
 import { TIMING, type RoomState, type RoundView } from "@/lib/types";
 import { Avatar, Cover } from "../ui";
 import { ArcadeCallout, CALLOUT_HOLD_MS, CALLOUT_SHOW_AT_MS } from "./ArcadeCallout";
+import { LyricsCard, type LyricsState } from "./Lyrics";
 import { fireConfetti, formatSeconds, PhaseFooter } from "./shared";
+import { RateButtons, RatingSummary } from "./Rating";
 
 /** Écart entre deux lignes de votes qui arrivent (en secondes). */
 const ROW_STEP = 0.2;
 
 /** Révélation : la pochette, à qui c'était, la répartition des votes, ton résultat. */
-export function Reveal({ state, round, now, onNext }: { state: RoomState; round: RoundView; now: number; onNext?: () => void }) {
+export function Reveal({
+  state,
+  round,
+  now,
+  onNext,
+  lyrics = "off",
+}: {
+  state: RoomState;
+  round: RoundView;
+  now: number;
+  onNext?: () => void;
+  /** Mode difficile : l'extrait des paroles, avec les mots cachés enfin visibles. */
+  lyrics?: LyricsState;
+}) {
   const r = round.reveal!;
   const me = state.me!;
   const personOf = (id: string) => state.presentPersons.find((p) => p.id === id);
@@ -76,6 +91,16 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           <motion.p initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.55 }} className="text-lg text-muted">
             {r.artist}
           </motion.p>
+          {r.genre && (
+            <motion.span
+              initial={{ opacity: 0, scale: 0.8 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ delay: 0.7 }}
+              className="inline-block rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-xs font-semibold uppercase tracking-wider text-muted"
+            >
+              {r.genre}
+            </motion.span>
+          )}
         </div>
       </div>
 
@@ -96,6 +121,12 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           ))}
         </div>
       </motion.div>
+
+      {lyrics !== "off" && lyrics !== "loading" && lyrics.revealed && lyrics.lines && (
+        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.6 }} className="mx-auto w-full max-w-xl">
+          <LyricsCard view={lyrics} compact />
+        </motion.div>
+      )}
 
       {callout && <ArcadeCallout callout={callout} />}
 
@@ -169,6 +200,13 @@ export function Reveal({ state, round, now, onNext }: { state: RoomState; round:
           </span>
         </motion.div>
       )}
+
+      <div className="flex flex-col items-center gap-2">
+        <RatingSummary state={state} reveal={r} delay={resultAt + 0.5} />
+        <span className="flex items-center gap-2 text-xs text-muted">
+          Ton avis sur ce son <RateButtons state={state} round={round} size="sm" />
+        </span>
+      </div>
 
       <PhaseFooter
         now={now}

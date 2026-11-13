@@ -44,15 +44,25 @@ dans le README.
    ```bash
    npm run lint
    npm run typecheck
+   npm test              # tests unitaires (points, annonces, titres…)
    npm run test:import
    npm run build
    ```
+
+   Les tests unitaires sont des fichiers `*.test.ts` à côté du code qu'ils testent (`src/lib/scoring.test.ts`…).
+   Ils utilisent le lanceur de tests intégré à Node (`node:test`) via `tsx` : aucune dépendance en plus.
+   Une règle de calcul qui change (points, annonces…) change avec son test.
 
    Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
    partie complète contre des bots, avec des données à part et des morceaux
    tirés sur Deezer. Rien ne touche aux vraies parties, aux profils ni aux bibliothèques des joueurs
    (voir « Partie de test » dans le README). Pour tester avec les vraies personnes sans toucher aux
    vraies parties, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
+
+   Si le changement touche le déroulé d'une partie (`src/lib/game.ts`), lancer aussi
+   `npm run test:moteur` : des parties complètes à trois, jouées en une seconde avec une horloge
+   simulée, le stockage par fichiers dans un dossier temporaire et un faux Deezer. Un nouveau
+   comportement du moteur s'accompagne d'un test dans `tests/moteur.test.ts`.
 
 3. **Commits courts, en français**, au présent : « Ajoute le malus du propriétaire »,
    « Corrige le chrono après un changement de vote ».
@@ -67,7 +77,8 @@ dans le README.
    La PR doit viser `dev`, pas `main` (proposée par défaut). Le modèle se remplit tout seul : quoi, pourquoi,
    comment tester, et une liste à cocher.
 
-5. **Relecture** : les relecteurs sont ajoutés automatiquement (`.github/CODEOWNERS`). C'est un
+5. **Relecture** : les deux autres relecteurs sont ajoutés automatiquement à l'ouverture de la PR
+   (workflow `.github/workflows/relecteurs.yml`, à mettre à jour si un relecteur arrive). C'est un
    projet entre amis : un relecteur peut fusionner sa propre PR sans attendre les autres, du moment
    que la CI (« Vérifications ») est verte. Pour un gros changement, mieux vaut quand même prévenir.
    Les PR des nouveaux membres, elles, sont toujours relues par un relecteur.
@@ -98,7 +109,7 @@ dans le README.
    git switch -c feat/mon-idee origin/dev
    ```
 
-3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm run test:import`, `npm run build`),
+3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm test`, `npm run test:import`, `npm run build`),
    puis pousser sur sa copie : `git push -u origin feat/mon-idee`.
 4. Ouvrir la PR vers `Shazanny/tecoutes-ca`, branche `dev` :
    `gh pr create --repo Shazanny/tecoutes-ca --base dev`.
@@ -108,10 +119,26 @@ dans le README.
 
 - Le dépôt reste **privé** : il contient les bibliothèques musicales des joueurs.
 - Jamais de clé secrète dans le code ni dans une PR : elles vont dans `.env.local`, qui n'est pas versionné.
-- `data/accounts/` (profils, mots de passe chiffrés) et `data/local-db/` (parties) restent sur le PC
-  qui fait tourner le serveur.
+- `data/accounts/` (la base `qui-ecoute.sqlite` : profils, mots de passe chiffrés, parties) et
+  `data/local-db/` (anciennes parties en JSON) restent sur le PC qui fait tourner le serveur.
 - Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation.
 - Le serveur ne garde aucun état en mémoire entre deux requêtes (compatible Vercel).
 - Le jeu ne lit jamais les CSV directement : seulement les JSON générés par `npm run normalize`
   ou les titres déjà convertis à l'import d'un profil.
 - Si `supabase/schema.sql` change, le signaler dans la PR : il faut le relancer dans Supabase.
+  `npm run verifier-supabase` dit ensuite si la base est à jour.
+- Plus de nouveau dossier dans `data/players/` : un nouveau joueur crée son profil et importe ses CSV
+  depuis le jeu (voir `npm run migrer-bibliotheques` pour les anciens).
+- **Routes `GET` sans segment dynamique** (`/api/…/stats`, pas `/api/rooms/[code]/…`) : avec
+  `cacheComponents`, Next essaie de les pré-générer au build. Lire `req.headers` ou `req.url`
+  interrompt ce pré-rendu, et cette interruption ne doit pas être attrapée par `respond()`
+  (le build l'affiche comme une erreur). Lire les en-têtes **avant** `respond()` :
+
+  ```ts
+  export async function GET(req: Request) {
+    const token = accountTokenOf(req); // avant respond()
+    return respond(() => myThing(token));
+  }
+  ```
+
+  ou commencer par `await connection()` (comme `/api/persons`).

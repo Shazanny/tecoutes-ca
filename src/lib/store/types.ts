@@ -1,4 +1,5 @@
 import type { LibraryTrack } from "../import";
+import type { TitleId } from "../titles";
 import type { RoomStatus, Settings, TrackStatus } from "../types";
 
 export type PrepState = {
@@ -72,6 +73,8 @@ export type TrackRow = {
   vote_ends_at: number | null;
   revealed_at: number | null;
   scoreboard_at: number | null;
+  /** Style Deezer de l'album (« Rap/Hip Hop », « Metal »…), cherché à la révélation. Absent avant. */
+  genre?: string | null;
   created_at: string;
 };
 
@@ -87,6 +90,44 @@ export type VoteRow = {
   /** Heure serveur (ms) du dernier choix : sert au bonus de rapidité. Absente sur les anciens votes. */
   voted_at?: number | null;
   created_at: string;
+};
+
+/** Pouce d'un joueur sur un morceau de la partie (j'aime / j'aime pas). */
+export type RatingRow = {
+  id: string;
+  room_id: string;
+  track_id: string;
+  player_id: string;
+  value: 1 | -1;
+  created_at: string;
+};
+
+/**
+ * Statistiques cumulées d'une personne, partie après partie (les salons, eux, disparaissent).
+ * Gardées avec les profils : data/accounts/stats.json, ou la table person_stats.
+ */
+export type PersonStats = {
+  person_id: string;
+  /** Parties terminées, et parties finies à la 1re place (égalités comprises). */
+  games: number;
+  wins: number;
+  /** Manches où la personne a voté, et bonnes réponses. */
+  rounds: number;
+  correct: number;
+  points: number;
+  best_game: number | null;
+  /** Bonne réponse la plus rapide (ms). */
+  fastest_ms: number | null;
+  /** Styles de SES morceaux passés en partie : style Deezer → nombre de morceaux. */
+  genres: Record<string, number>;
+  /** Styles de tous les morceaux entendus en partie. */
+  heard: Record<string, number>;
+  /** Pouces reçus par ses morceaux (les siens ne comptent pas). */
+  likes: number;
+  dislikes: number;
+  /** Titres de fin de partie gagnés. */
+  titles: Partial<Record<TitleId, number>>;
+  updated_at: string;
 };
 
 export type CacheRow = {
@@ -116,6 +157,10 @@ export type AccountRow = {
   avatar_type: string | null;
   /** Change à chaque nouvelle photo, pour que les navigateurs la rechargent. */
   avatar_version: number | null;
+  /** Couleur du contour de la photo (palette de profile-style.ts), absente sans personnalisation. */
+  color?: string | null;
+  /** Phrase d'accroche, une ligne de 60 caractères maximum. */
+  tagline?: string | null;
   /** Nombre de titres après fusion des imports, null sans import. */
   library_count: number | null;
   /** Taille de la bibliothèque d'origine lors de ce calcul : si elle change, le nombre est recalculé. */
@@ -172,7 +217,7 @@ export interface Store {
   listTracks(roomId: string): Promise<TrackRow[]>;
   /** false si le morceau est déjà dans la partie (même ID Deezer ou même clé). */
   insertTrack(row: TrackRow): Promise<boolean>;
-  updateTrack(id: string, patch: TrackTiming & Partial<Pick<TrackRow, "position">>): Promise<void>;
+  updateTrack(id: string, patch: TrackTiming & Partial<Pick<TrackRow, "position" | "genre">>): Promise<void>;
   transitionTrack(id: string, from: TrackStatus, patch: TrackTiming): Promise<boolean>;
   /** Change la fin du vote seulement si elle vaut encore `expected` (deux votes en même temps). */
   shrinkVoteEnd(id: string, expected: number, next: number): Promise<boolean>;
@@ -201,4 +246,13 @@ export interface Store {
   getAvatar(accountId: string): Promise<Uint8Array | null>;
   putAvatar(accountId: string, data: Uint8Array): Promise<void>;
   deleteAvatar(accountId: string): Promise<void>;
+
+  listRatings(roomId: string): Promise<RatingRow[]>;
+  /** Pose ou change le pouce d'un joueur sur un morceau (un seul par morceau). */
+  setRating(row: RatingRow): Promise<void>;
+  deleteRating(trackId: string, playerId: string): Promise<void>;
+
+  /** Statistiques de ces personnes (absentes de la liste si elles n'ont encore fini aucune partie). */
+  getPersonStats(personIds: string[]): Promise<PersonStats[]>;
+  savePersonStats(rows: PersonStats[]): Promise<void>;
 }

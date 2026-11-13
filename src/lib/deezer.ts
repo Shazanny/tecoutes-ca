@@ -1,5 +1,6 @@
 import "server-only";
 import type { LibraryTrack } from "./import";
+import { fakeDeezer } from "./fake-deezer";
 import { artistsMatch, stripTitleNoise, titlesMatch } from "./text";
 
 // API publique Deezer (sans clé). Appelée uniquement depuis le serveur :
@@ -23,7 +24,7 @@ type RawTrack = {
   isrc?: string;
   preview?: string;
   artist?: { name: string };
-  album?: { title: string; cover_medium?: string; cover_big?: string };
+  album?: { id?: number; title: string; cover_medium?: string; cover_big?: string };
 };
 
 // Limite Deezer : 50 requêtes / 5 s. On reste en dessous avec une file d'attente
@@ -44,6 +45,11 @@ async function throttle() {
 }
 
 async function call<T>(path: string, params?: Record<string, string>): Promise<T | null> {
+  // Tests du moteur et simulation hors ligne : catalogue fictif, sans réseau (voir fake-deezer.ts).
+  if (process.env.QE_FAUX_DEEZER) {
+    const res = fakeDeezer(path, params) as T & { error?: unknown };
+    return res && typeof res === "object" && "error" in res && res.error ? null : res;
+  }
   const url = new URL(`https://api.deezer.com/${path}`);
   for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -126,4 +132,12 @@ export async function resolveLibraryTrack(t: LibraryTrack): Promise<DeezerTrack 
     if (byIsrc && artistsMatch(t.artist, byIsrc.artist)) return byIsrc;
   }
   return findMatch(t.title, t.artist);
+}
+
+/** Style de l'album d'un morceau (« Rap/Hip Hop », « Metal »…) : deux appels, le morceau puis son album. */
+export async function trackGenre(id: number): Promise<string | null> {
+  const raw = await call<RawTrack>(`track/${id}`);
+  if (!raw?.album?.id) return null;
+  const album = await call<{ genres?: { data?: { name?: string }[] } }>(`album/${raw.album.id}`);
+  return album?.genres?.data?.[0]?.name?.trim() || null;
 }

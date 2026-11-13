@@ -213,6 +213,8 @@ export async function myAccount(token: string | null): Promise<AccountView> {
     name: builtin?.name ?? account.name,
     avatar: avatarUrl(account, builtin?.avatar ?? null),
     hasPhoto: Boolean(account.avatar_type),
+    color: account.color ?? null,
+    tagline: account.tagline ?? null,
     builtin: Boolean(builtin),
     builtinCount: base.length,
     files: files.map((f) => ({
