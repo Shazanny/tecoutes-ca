@@ -1,14 +1,97 @@
-# Qui écoute ça ?
+<div align="center">
 
-Jeu musical entre amis, sur navigateur. Le jeu tire au hasard des morceaux dans les bibliothèques
-des personnes présentes et fait écouter un extrait de 30 s. Chacun vote pour dire à qui appartient
-le morceau. Les résultats tombent quand tout le monde a voté, avec un classement à la fin.
+<img src="docs/readme/banniere.svg" width="100%" alt="Qui écoute ça ? Le blind test entre potes : un extrait passe, devine dans la playlist de qui il se trouve.">
 
-Chaque joueur est sur son PC. Un seul PC fait tourner le serveur et les autres s'y connectent
-par le réseau local.
+<br>
 
-Pour essayer le jeu seul, avec de fausses personnes et des bots qui votent : `make simulation`
-(voir [Partie de test](#partie-de-test-simulation)).
+<img alt="Next.js 16" src="https://img.shields.io/badge/Next.js-16-000000?style=for-the-badge&logo=nextdotjs&logoColor=white">
+<img alt="React 19" src="https://img.shields.io/badge/React-19-149eca?style=for-the-badge&logo=react&logoColor=white">
+<img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-strict-3178c6?style=for-the-badge&logo=typescript&logoColor=white">
+<img alt="Deezer" src="https://img.shields.io/badge/Extraits-Deezer-a238ff?style=for-the-badge&logo=deezer&logoColor=white">
+<img alt="Supabase facultatif" src="https://img.shields.io/badge/Supabase-facultatif-3ecf8e?style=for-the-badge&logo=supabase&logoColor=white">
+
+**Un blind test entre amis où on ne devine pas le titre : on devine *à qui il est*.**<br>
+Le jeu pioche dans vos vraies bibliothèques (Spotify, Deezer, Apple Music, YouTube Music), fait écouter 30 secondes,
+et chacun vote : *c'est dans la playlist de qui, ça ?*
+
+[**Lancer une partie**](#lancer-une-partie) · [Importer ses musiques](#bibliothèques-des-joueurs) · [Règles et points](#déroulé-et-points) · [Partie de test](#partie-de-test-simulation) · [Contribuer](CONTRIBUTING.md)
+
+</div>
+
+## 🎧 Une manche
+
+<img src="docs/readme/manche.svg" width="100%" alt="Une manche animée : la pochette floutée au centre, la musique joue, Lenny, Hamza et Shaleena pointent du doigt celui ou celle à qui le morceau appartient selon eux, puis la pochette se défloute et une phrase tombe. Six manches en boucle : Lenny le métallique, Ouais my G, Obvious, Spider-Hamza, Ouais my G, T'écoutes ça !?">
+
+<sub>Ce sont de vrais morceaux de nos bibliothèques. Pour Lenny, la manche dure rarement plus de deux secondes.</sub>
+
+## 🕹️ Comment on joue
+
+1. **Chacun importe ses musiques** : un export CSV de ses titres likés et playlists. Le plus simple, c'est
+   [TuneMyMusic](https://www.tunemymusic.com/fr), et le jeu a un tuto pas à pas avec captures (page `/tuto`).
+2. **Un PC lance le serveur** (`npm run partie`), les autres rejoignent depuis leur navigateur sur le même wifi.
+   Rien à installer chez eux.
+3. **Un extrait passe**, ou quelques lignes de paroles avec le titre caché en **mode difficile**. Tout le monde
+   vote pour la personne dans la bibliothèque de qui il se trouve.
+4. **Points** : une bonne réponse, plus un bonus de rapidité et de difficulté. Malus si tu ne reconnais pas
+   ton propre son.
+5. **Révélation** façon arcade (PERFECT, WTF ??, MASTERCLASS, T'ÉCOUTES ÇA ?…), classement en direct, puis
+   podium et **titres de fin de partie** : Oreille absolue, L'éclair, Meilleurs goûts… et Goûts de chiotte.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/readme/captures/question.webp" alt="Mode difficile : quelques lignes de paroles, le titre caché par des barres rouges, les photos des joueurs pour voter et les pouces en bas"></td>
+    <td width="50%"><img src="docs/readme/captures/revelation.webp" alt="Révélation : la pochette, à qui c'était, l'annonce arcade, qui a voté pour qui, et les pouces de chacun"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Mode difficile</b> : les paroles, le titre caché, le son à la révélation</sub></td>
+    <td align="center"><sub><b>Révélation</b> : à qui c'était, qui a voté pour qui, les pouces</sub></td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/readme/captures/podium.webp" alt="Podium de fin de partie et titres : Oreille absolue, Meilleurs goûts, Goûts de chiotte…"></td>
+    <td width="50%"><img src="docs/readme/captures/stats.webp" alt="Mon profil : statistiques cumulées, styles de mes morceaux en barres, titres gagnés"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><b>Podium</b> et titres de fin de partie</sub></td>
+    <td align="center"><sub><b>Mes stats</b> : les styles de tes morceaux, partie après partie</sub></td>
+  </tr>
+</table>
+
+<sub>Captures prises pendant une partie de test (<code>make simulation</code>), avec les fausses personnes et leurs bots.</sub>
+
+## ✨ Ce qu'il y a dedans
+
+| | |
+| --- | --- |
+| 🎵 **Deux modes** | Classique (extrait de 30 s) ou difficile (paroles, titre et artiste cachés, son à la révélation) |
+| 🕹️ **Ambiance arcade** | Compte à rebours 3, 2, 1, GO!, annonces selon les votes, classement qui bouge, podium |
+| 👍 **Pouces et titres** | J'aime / j'aime pas sur chaque son, titres de fin de partie calculés sur la partie |
+| 📊 **Stats d'écoute** | Parties, bonnes réponses, styles de tes morceaux (Deezer), titres gagnés |
+| 🙋 **Profils** | Photo, couleur de contour, phrase d'accroche, bibliothèque privée, ajout d'un son par lien |
+| 📶 **Réseau local** | Un PC serveur, `quiecoute.local` sur le wifi, aucun compte ni clé d'API |
+| ☁️ **En ligne** | Supabase en option (temps réel), pensé pour Vercel (serveur sans état) |
+| 🤖 **Partie de test** | `make simulation` : de fausses personnes et des bots qui votent, sans toucher aux vraies données |
+
+## 🚀 Démarrage rapide
+
+```bash
+git clone https://github.com/Shazanny/tecoutes-ca.git && cd tecoutes-ca
+npm install
+npm run partie        # puis http://localhost:4747, les autres : http://quiecoute.local:4747
+```
+
+Node 22.12 ou plus récent. Le détail (pare-feu Windows, réseau d'école, Supabase…) est plus bas.
+
+## 👥 L'équipe
+
+<img src="docs/readme/equipe.svg" width="100%" alt="Lenny, Hamza et Shaleena, chacun avec un casque, qui battent la mesure. Lenny : metal et rock alternatif, Twenty One Pilots et Marilyn Manson. Hamza : rap et pop, Tyler, The Creator et Kendrick Lamar. Shaleena : rap FR, indie et électro, Orelsan et Cavetown.">
+
+<sub>Styles et artistes comptés dans nos propres CSV (<code>data/players/</code>). Images générées par
+<a href="docs/readme/generer_svg.py"><code>docs/readme/generer_svg.py</code></a> : police Bungee (OFL),
+icône de main de Lucide (ISC), pochettes via Deezer.</sub>
+
+---
+
+# 📖 Documentation
 
 ## Installer le jeu
 
