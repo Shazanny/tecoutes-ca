@@ -8,9 +8,13 @@ import type { PublicPlayer, RevealView } from "./types";
 const players = (...persons: string[]): PublicPlayer[] =>
   persons.map((id) => ({ id: `p-${id}`, pseudo: id.toUpperCase(), personId: id, isHost: id === persons[0], ready: true, absent: false }));
 
-/** Révélation : `votes` = { personne du votant: personne votée }, `ms` identique pour tous sauf précision. */
+/**
+ * Révélation : `votes` = { personne du votant: personne votée }, `ms` identique pour tous sauf précision.
+ * Seuls les champs que lisent les annonces sont remplis : la conversion laisse RevealView grandir
+ * (style, pouces…) sans casser ce test.
+ */
 function reveal(owners: string[], votes: Record<string, string>, ms: Record<string, number> = {}): RevealView {
-  return {
+  const view = {
     title: "Titre",
     artist: "Artiste",
     album: "",
@@ -26,6 +30,7 @@ function reveal(owners: string[], votes: Record<string, string>, ms: Record<stri
       ms: ms[voter] ?? 8_000,
     })),
   };
+  return view as RevealView;
 }
 
 const ids = (r: RevealView, ps: PublicPlayer[]) => matchingCallouts(r, ps, "p-a", (id) => id).map((c) => c.id).sort();
