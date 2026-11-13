@@ -4,6 +4,7 @@ import { Camera, Check, CircleAlert, FileSpreadsheet, LogOut, Pencil, Plus, Refr
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/client";
+import { AddTracks } from "./AddTracks";
 import { fold } from "@/lib/text";
 import type { AccountView, ImportResult } from "@/lib/types";
 import { ErrorText } from "../ui";
@@ -63,7 +64,7 @@ export function ProfileEditor({ session }: { session: AccountSession }) {
     <div className="space-y-5">
       <Header me={me} onChange={reload} />
       <Imports me={me} onChange={reload} />
-      <Library me={me} />
+      <Library me={me} onChange={reload} />
       {!me.builtin && <DangerZone />}
     </div>
   );
@@ -269,6 +270,7 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
         <span className="text-sm text-muted">ou clique pour les choisir : les musiques s&apos;ajoutent à ta liste</span>
       </button>
       <input ref={input} type="file" accept=".csv,.tsv,.txt,text/csv" multiple className="hidden" onChange={(e) => send(e.target.files)} />
+      <AddTracks onChange={onChange} />
       <input
         ref={replaceInput}
         type="file"
@@ -348,9 +350,35 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
 
 // ---------------------------------------------------------------------------
 
-function Library({ me }: { me: AccountView }) {
+function Library({ me, onChange }: { me: AccountView; onChange: () => void }) {
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  const remove = async (t: { title: string; artist: string }) => {
+    if (!window.confirm(`Retirer « ${t.title} » de ta bibliothèque ? Il ne sera plus tiré en partie.`)) return;
+    setError("");
+    setRemoving(`${t.title}|${t.artist}`);
+    try {
+      await api("/api/accounts/me/tracks", { method: "DELETE", body: { title: t.title, artist: t.artist }, account: true });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRemoving(null);
+    }
+  };
+
+  const restore = async () => {
+    setError("");
+    try {
+      await api("/api/accounts/me/tracks/restore", { method: "POST", account: true });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   const filtered = useMemo(() => {
     const q = fold(query).trim();
     if (!q) return me.tracks;
@@ -378,6 +406,15 @@ function Library({ me }: { me: AccountView }) {
         </label>
       </div>
 
+      <ErrorText>{error}</ErrorText>
+      {me.excluded > 0 && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">
+          {me.excluded} titre{me.excluded > 1 ? "s" : ""} de ta bibliothèque d&apos;origine retiré{me.excluded > 1 ? "s" : ""}.
+          <button type="button" className="btn btn-ghost px-3 py-1.5" onClick={restore}>
+            <RefreshCw size={14} /> Tout remettre
+          </button>
+        </p>
+      )}
       {me.tracks.length === 0 ? (
         <p className="rounded-lg bg-surface-2 px-3 py-6 text-center text-sm text-muted">Aucun titre pour l&apos;instant : importe un premier fichier CSV.</p>
       ) : (
@@ -387,12 +424,22 @@ function Library({ me }: { me: AccountView }) {
           </p>
           <ol className="max-h-[28rem] divide-y divide-line overflow-y-auto rounded-xl border border-line">
             {filtered.slice(0, shown).map((t, i) => (
-              <li key={`${t.title}|${t.artist}|${i}`} className="flex items-center gap-3 px-3 py-2 text-sm">
+              <li key={`${t.title}|${t.artist}|${i}`} className="group flex items-center gap-3 px-3 py-2 text-sm">
                 <span className="w-8 shrink-0 text-right text-xs tabular-nums text-muted">{i + 1}</span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-medium">{t.title}</span>
                   <span className="block truncate text-xs text-muted">{t.artist}</span>
                 </span>
+                <button
+                  type="button"
+                  className="shrink-0 rounded p-1 text-muted opacity-60 transition-opacity hover:text-accent-hover hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100 disabled:animate-pulse"
+                  title="Retirer de ma bibliothèque"
+                  aria-label={`Retirer ${t.title} de ma bibliothèque`}
+                  disabled={removing === `${t.title}|${t.artist}`}
+                  onClick={() => remove(t)}
+                >
+                  <Trash2 size={15} />
+                </button>
               </li>
             ))}
           </ol>

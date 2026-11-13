@@ -131,6 +131,9 @@ create table if not exists account_files (
   uploaded_at timestamptz not null default now()
 );
 
+-- Titres de la bibliothèque d'origine retirés depuis le jeu (clés titre|artiste).
+alter table accounts add column if not exists excluded text[] not null default '{}';
+
 create table if not exists account_avatars (
   account_id text primary key references accounts(id) on delete cascade,
   data text not null

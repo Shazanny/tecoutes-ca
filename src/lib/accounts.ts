@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
+import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys, withoutExcluded } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
 import type { AccountView, ImportResult } from "./types";
@@ -171,7 +171,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
   const account = await authAccount(token);
   const builtin = builtinPersons().find((p) => p.id === account.id);
   const files = (await store().listLibraryFiles(account.id)).sort((a, b) => a.uploaded_at.localeCompare(b.uploaded_at));
-  const base = builtinLibrary(account.id);
+  const base = withoutExcluded(builtinLibrary(account.id), account.excluded);
 
   // Même fusion que pour le jeu : le premier fichier qui contient un titre le « possède ».
   const seen = new Set<string>();
@@ -203,6 +203,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
       skipped: f.report.skipped,
     })),
     tracks,
+    excluded: account.excluded?.length ?? 0,
   };
 }
 

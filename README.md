@@ -280,6 +280,17 @@ profil** en haut de l'accueil.
   aucun CSV. Pour un profil d'origine, les imports s'ajoutent aux exports de `data/players/`.
 - **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
   par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
+- **Ajouter un ou deux sons** sans réexporter tout un CSV : coller un lien de morceau **Deezer,
+  Spotify, YouTube (Music) ou Apple Music**, ou écrire un titre et un artiste. Le jeu propose les
+  morceaux Deezer correspondants (un seul par morceau, « Déjà là » s'il est dans ta liste) : on
+  clique sur le bon. Les ajouts vont dans un fichier « Ajouts à la main » (10 par clic, 500 au total).
+  Un lien Deezer donne le morceau exact ; pour Spotify, YouTube et Apple Music, le jeu lit le titre
+  (et l'artiste quand le service le donne) puis cherche sur Deezer, sans clé d'API.
+- **Retirer un titre** : la poubelle à droite de chaque titre de « Ma bibliothèque ». Un titre d'un
+  fichier importé est supprimé de ce fichier ; un titre de la bibliothèque d'origine
+  (`data/players/`) est masqué, et **Tout remettre** le fait revenir. Un titre retiré n'est plus
+  tiré en partie, et ne fait plus de toi un propriétaire. Avec Supabase : relancer
+  `supabase/schema.sql` (colonne `accounts.excluded`).
 - **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.
 - Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
 
