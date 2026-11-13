@@ -307,8 +307,12 @@ apparaissent surlignés.
   sur tous les PC : il dépend seulement du morceau.
 - Pendant le vote, les mots cachés ne sont **pas envoyés** aux navigateurs (seulement leur longueur),
   et le serveur ne donne pas le lien de l'extrait audio : impossible de tricher avec la console.
-- **Pas de paroles trouvées** (morceau instrumental, OST, titre trop rare) : l'extrait audio passe
-  normalement pendant le vote pour ce morceau, et l'écran le signale.
+- **Seulement des morceaux avec paroles** : au tirage, un morceau sans paroles (instrumental, OST,
+  titre trop rare pour LRCLIB) est écarté et remplacé par un autre de la même personne, comme un
+  morceau introuvable sur Deezer. Un morceau choisi à la main sans paroles est écarté aussi, et
+  l'écran le dit. Si LRCLIB ne répond pas (au tirage ou en pleine partie), les morceaux sont gardés :
+  l'extrait passe pendant le vote pour ceux-là (sans repartir de zéro à la révélation), et l'écran le
+  signale.
 - Les points, le chrono et les annonces ne changent pas.
 - Le code : `src/lib/lyrics.ts` (LRCLIB), `src/lib/lyrics-excerpt.ts` (choix des lignes et
   masquage, testé dans `lyrics-excerpt.test.ts`), `src/components/game/Lyrics.tsx` (affichage).
