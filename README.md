@@ -138,6 +138,10 @@ Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes e
   jamais la place d'un humain absent : on peut fermer son 2e navigateur et revenir la reprendre.
 - **Données à part** : tout est dans le dossier temporaire du système (`qui-ecoute-simulation`),
   recréé à chaque lancement. Les vraies parties, les profils et Supabase ne sont jamais touchés.
+- **Hors ligne** : `SIM_HORS_LIGNE=1 make simulation` n'a pas besoin d'internet. Les fausses personnes
+  piochent dans un catalogue fictif (`data/fixtures/faux-catalogue.json`, 180 morceaux inventés) et le
+  serveur répond à la place de Deezer (`src/lib/fake-deezer.ts`). Les pochettes sont des carrés de
+  couleur, les extraits sont muets. Pratique dans le train, ou pour tester sans dépendre de Deezer.
 - **Options** : `SIM_BOTS=3 make simulation` laisse des places libres pour un deuxième navigateur,
   `SIM_PORT` change le port (4848), `SIM_TITRES` le nombre de morceaux par personne (30),
   `SIM_DIR` le dossier des données.
@@ -457,6 +461,7 @@ des morceaux est découpée en étapes de quelques secondes.
 | `npm run dev` | Lance le jeu sur le réseau (`next dev -H 0.0.0.0 -p 4747`) et affiche les adresses |
 | `npm run partie` | Build puis serveur de production, plus fluide |
 | `npm run simulation` | Partie de test avec de fausses personnes et des bots (port 4848) |
+| `npm run test:moteur` | Tests du moteur de partie : vraies parties à trois, sans réseau ni navigateur |
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
 | `npm test` | Tests unitaires (points, annonces, normalisation des titres) |

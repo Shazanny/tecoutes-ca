@@ -15,7 +15,7 @@
 //   SIM_DIR=…          dossier des données de test (par défaut : dossier temporaire du système)
 
 import { spawn } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -25,6 +25,9 @@ const DIR = process.env.SIM_DIR ? resolve(process.env.SIM_DIR) : join(tmpdir(), 
 const PORT = Number(process.env.SIM_PORT) || 4848;
 const MAX_BOTS = process.env.SIM_BOTS === undefined ? Infinity : Number(process.env.SIM_BOTS);
 const PER_PERSON = Number(process.env.SIM_TITRES) || 30;
+// Hors ligne : catalogue fictif et faux Deezer (src/lib/fake-deezer.ts), sans internet. Les extraits sont muets.
+const OFFLINE = Boolean(process.env.SIM_HORS_LIGNE);
+const OFFLINE_GENRES = { 0: "Alternative", 132: "Pop", 152: "Rock", 116: "Rap/Hip Hop", 106: "Electro", 165: "R&B" };
 const BASE = `http://localhost:${PORT}`;
 
 // Genres Deezer : chaque fausse personne a ses goûts, pour qu'on puisse deviner un peu.
@@ -63,12 +66,18 @@ async function chart(genre) {
   return (json.data ?? []).filter((t) => t.readable !== false && t.preview);
 }
 
+/** Morceaux du catalogue fictif, au format des classements Deezer. */
+function offlineChart(genre) {
+  const { tracks } = JSON.parse(readFileSync(join(ROOT, "data", "fixtures", "faux-catalogue.json"), "utf8"));
+  return tracks.filter((t) => t.genre === OFFLINE_GENRES[genre]).map((t) => ({ id: t.id, title: t.title, artist: { name: t.artist } }));
+}
+
 async function prepareData() {
-  console.log("\n  Tirage des morceaux des fausses personnes sur Deezer…");
+  console.log(OFFLINE ? "\n  Hors ligne : morceaux tirés du catalogue fictif (extraits muets)…" : "\n  Tirage des morceaux des fausses personnes sur Deezer…");
   const taken = new Set();
   const libraries = {};
   for (const p of PERSONS) {
-    const tracks = shuffle(await chart(p.genre)).filter((t) => !taken.has(t.id)).slice(0, PER_PERSON);
+    const tracks = shuffle(OFFLINE ? offlineChart(p.genre) : await chart(p.genre)).filter((t) => !taken.has(t.id)).slice(0, PER_PERSON);
     for (const t of tracks) taken.add(t.id);
     libraries[p.id] = tracks.map((t) => ({ title: t.title, artist: t.artist.name, deezerId: t.id }));
   }
@@ -88,7 +97,7 @@ function startServer() {
   const child = spawn(process.execPath, [join(ROOT, "scripts/serve.mjs")], {
     cwd: ROOT,
     stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, PORT: String(PORT), QE_DATA_DIR: DIR, QE_SIMULATION: "1", MDNS: "off" },
+    env: { ...process.env, PORT: String(PORT), QE_DATA_DIR: DIR, QE_SIMULATION: "1", MDNS: "off", ...(OFFLINE ? { QE_FAUX_DEEZER: "1" } : {}) },
   });
   child.on("exit", (code) => {
     console.log(`\n  Le serveur de test s'est arrêté${code ? ` (code ${code})` : ""}.`);

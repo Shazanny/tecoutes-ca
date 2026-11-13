@@ -13,6 +13,7 @@
     "start": "node scripts/serve.mjs --prod",
     "partie": "npm run build && npm run start",
     "simulation": "node scripts/simulation.mjs",
+    "test:moteur": "tsx --conditions=react-server --test \"tests/**/*.test.ts\"",
     "normalize": "tsx scripts/normalize.ts",
     "test:import": "tsx scripts/test-import.ts",
     "test": "tsx --test \"src/**/*.test.ts\"",
