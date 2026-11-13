@@ -22,9 +22,9 @@ fusionnée.
   d'organisation). Un petit job qui échoue si `base = main` et `head ≠ dev` coûte deux secondes de CI. **→ `.github/workflows/verifications.yml`.**
 - [x] 🟠 **Garder le cache de build de Next** (`.next/cache`) entre deux exécutions : le build est la
   partie la plus lente, et le cache l'accélère nettement dès la 2e PR. **→ `.github/workflows/verifications.yml`.**
-- [x] 🟠 **Tester sur la version minimale et sur celle qu'on utilise.** `package.json` demande Node ≥ 22.12,
-  mais on joue sur Node 24. Une matrice `[22.12, 24]` attrape les surprises dans les deux sens (sur
-  22.12, `node:sqlite` n'existe pas sans option : la CI y teste le stockage par fichiers, et SQLite sur 24). Elle double
+- [x] 🟠 **Tester sur la version minimale et sur celle qu'on utilise.** `package.json` demandait Node ≥ 22.12,
+  mais on joue sur Node 24. La matrice a payé dès sa première exécution : sur 22.12, `npm ci` échouait
+  (une dépendance d'ESLint demande 22.13). Le minimum est passé à 22.13, et la CI teste 22.13 et 24. Elle double
   les minutes de CI, à garder seulement si le quota gratuit suit. **→ `.github/workflows/verifications.yml`.**
 
 - [ ] 🟢 **Une partie de test automatique chaque nuit** : un job planifié (chaque nuit) qui lance

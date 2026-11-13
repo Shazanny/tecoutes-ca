@@ -34,15 +34,15 @@ jobs:
           echo "PR de $HEAD vers $BASE : OK"
 
   verifier:
-    # 22.12 : la version minimale de package.json (stockage par fichiers, node:sqlite n'y est pas sans
-    # option). 24 : celle sur laquelle on joue (stockage SQLite).
+    # 22.13 : la version minimale de package.json (des dépendances d'ESLint la demandent, et node:sqlite
+    # y marche sans option). 24 : celle sur laquelle on joue.
     name: Node ${{ matrix.node }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        node: ["22.12", "24"]
+        node: ["22.13", "24"]
     steps:
       - uses: actions/checkout@v4
 
