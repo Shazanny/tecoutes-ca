@@ -63,6 +63,12 @@ export function SettingsForm({ value, onChange, disabled = false }: { value: Set
         label="Montrer qui a déjà voté"
         hint="Sinon, on voit seulement son propre vote jusqu'aux résultats."
       />
+      <Toggle
+        checked={value.titles}
+        onChange={(v) => onChange({ ...value, titles: v })}
+        label="Titres de fin de partie"
+        hint="Après le podium, un par un et animés : Oreille absolue, L'éclair, Goûts de chiotte…"
+      />
       <div>
         <p className="mb-2 text-sm">Son</p>
         <div className="grid gap-2 sm:grid-cols-2">

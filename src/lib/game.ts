@@ -63,6 +63,7 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
   return {
     tracksPerPerson: Number.isFinite(n) ? Math.min(20, Math.max(1, n)) : base.tracksPerPerson,
     showVoteCount: typeof input?.showVoteCount === "boolean" ? input.showVoteCount : base.showVoteCount,
+    titles: typeof input?.titles === "boolean" ? input.titles : base.titles,
     audioMode: input?.audioMode === "host" || input?.audioMode === "all" ? input.audioMode : base.audioMode,
     voteSeconds: (VOTE_SECONDS_CHOICES as readonly number[]).includes(Number(input?.voteSeconds))
       ? Number(input?.voteSeconds)
@@ -815,7 +816,9 @@ async function recordStats(room: RoomRow) {
     const game = finishedGame(players, tracks, votes, ratings);
     if (game.tracks.length === 0 || game.players.length === 0) return;
     const previous = await s.getPersonStats(game.players.map((p) => p.personId));
-    await s.savePersonStats(applyGame(previous, game, computeTitles(game), nowIso()));
+    // Titres désactivés dans les réglages du salon : aucun n'est décerné, donc aucun n'est compté.
+    const titles = settingsOf(room).titles ? computeTitles(game) : [];
+    await s.savePersonStats(applyGame(previous, game, titles, nowIso()));
   } catch (e) {
     // Les statistiques ne doivent jamais bloquer la fin d'une partie.
     console.error("Statistiques non enregistrées :", e);
@@ -1009,7 +1012,7 @@ export async function getState(code: string, token: string | null): Promise<Room
             genre: t.genre ?? null,
           })),
       }));
-      titles = computeTitles(finishedGame(players, positioned, votes, ratings));
+      titles = settings.titles ? computeTitles(finishedGame(players, positioned, votes, ratings)) : null;
     }
   }
 
