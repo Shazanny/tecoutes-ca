@@ -1,5 +1,7 @@
 // Tests du moteur de partie (src/lib/game.ts), de bout en bout, sans réseau ni navigateur :
-// stockage par fichiers dans un dossier temporaire, faux Deezer (QE_FAUX_DEEZER), horloge simulée.
+// stockage local par défaut dans un dossier temporaire, faux Deezer (QE_FAUX_DEEZER), horloge simulée.
+// Le stockage n'est lu que par son interface (Store) : les tests marchent avec les fichiers JSON comme
+// avec SQLite.
 //   npm run test:moteur
 // Lancé avec --conditions=react-server : les modules serveur importent « server-only ».
 
@@ -16,6 +18,7 @@ process.env.QE_SIMULATION = "1"; // jamais Supabase, même si .env.local le conf
 
 type Game = typeof import("../src/lib/game");
 let game: Game;
+let store: import("../src/lib/store/types").Store;
 const T0 = Date.parse("2026-11-13T20:00:00Z");
 let now = T0;
 const advance = (ms: number) => {
@@ -37,10 +40,13 @@ before(async () => {
     writeFileSync(join(DIR, "generated", `${id}.json`), JSON.stringify(lib.map((t) => ({ title: t.title, artist: t.artist, deezerId: t.id }))));
   }
   game = await import("../src/lib/game");
+  store = (await import("../src/lib/store")).getStore();
 });
 
 after(() => {
   mock.timers.reset();
+  // Une base SQLite ouverte ne se supprime pas sous Windows : on la ferme d'abord (si le stockage en a une).
+  (store as { close?: () => void }).close?.();
   rmSync(DIR, { recursive: true, force: true });
 });
 
@@ -51,10 +57,18 @@ beforeEach(() => {
   mock.timers.enable({ apis: ["Date"], now });
 });
 
-/** Le morceau en cours, lu directement dans le stockage (le jeu ne l'envoie pas avant la révélation). */
-function currentTrack(trackId: string): { deezer_id: number; owners: string[] } {
-  const db = JSON.parse(readFileSync(join(DIR, "local-db", "db.json"), "utf8"));
-  return db.tracks.find((t: { id: string }) => t.id === trackId);
+/** Morceaux d'un salon, lus directement dans le stockage. */
+async function roomTracks(code: string) {
+  const room = await store.getRoom(code);
+  assert.ok(room, `salon ${code} introuvable`);
+  return store.listTracks(room.id);
+}
+
+/** Le morceau en cours, lu dans le stockage (le jeu n'envoie pas le propriétaire avant la révélation). */
+async function currentTrack(code: string, trackId: string) {
+  const track = (await roomTracks(code)).find((t) => t.id === trackId);
+  assert.ok(track, `morceau ${trackId} introuvable`);
+  return track;
 }
 
 async function newGame(settings: Record<string, unknown> = {}) {
@@ -86,10 +100,9 @@ describe("moteur de partie", () => {
     const s = await game.getState(code, tokens.ana);
     assert.equal(s.status, "playing");
     assert.equal(s.round!.total, 6);
-    const db = JSON.parse(readFileSync(join(DIR, "local-db", "db.json"), "utf8"));
-    const order = db.tracks.filter((t: { room_id: string; position: number | null }) => t.position !== null).sort((a: { position: number }, b: { position: number }) => a.position - b.position);
-    const drawn = order.map((t: { drawn_for: string }) => t.drawn_for);
-    for (const p of Object.keys(PEOPLE)) assert.equal(drawn.filter((d: string) => d === p).length, 2);
+    const order = (await roomTracks(code)).filter((t) => t.position !== null).sort((a, b) => a.position! - b.position!);
+    const drawn = order.map((t) => t.drawn_for);
+    for (const p of Object.keys(PEOPLE)) assert.equal(drawn.filter((d) => d === p).length, 2);
     for (let i = 1; i < drawn.length; i++) assert.notEqual(drawn[i], drawn[i - 1]);
   });
 
@@ -100,7 +113,7 @@ describe("moteur de partie", () => {
     assert.ok(!json.includes('"owners"'));
     assert.ok(!json.includes("drawn_for"));
     // Ni le titre ni l'ID Deezer du morceau en cours ne partent vers le navigateur.
-    assert.ok(!json.includes(String(currentTrack(s.round!.trackId).deezer_id)));
+    assert.ok(!json.includes(String((await currentTrack(code, s.round!.trackId)).deezer_id)));
     assert.equal(s.round!.reveal, undefined);
   });
 
@@ -113,7 +126,7 @@ describe("moteur de partie", () => {
   test("une manche : bonnes réponses, mauvaise réponse, révélation dès que tout le monde a voté", async () => {
     const { code, tokens } = await newGame();
     const s = await toVoting(code, tokens.ana);
-    const { owners } = currentTrack(s.round!.trackId);
+    const { owners } = await currentTrack(code, s.round!.trackId);
     const owner = owners[0];
     const other = Object.keys(PEOPLE).find((p) => p !== owner)!;
     // Chaque joueur vote ; le propriétaire vote pour lui.
@@ -135,7 +148,7 @@ describe("moteur de partie", () => {
   test("malus du propriétaire qui ne vote pas pour lui", async () => {
     const { code, tokens } = await newGame();
     const s = await toVoting(code, tokens.ana);
-    const owner = currentTrack(s.round!.trackId).owners[0];
+    const owner = (await currentTrack(code, s.round!.trackId)).owners[0];
     const wrong = Object.keys(PEOPLE).find((p) => p !== owner)!;
     for (const [, t] of Object.entries(tokens)) await game.vote(code, t, { trackId: s.round!.trackId, personId: wrong });
     const after = await game.getState(code, tokens.ana);
@@ -179,7 +192,7 @@ describe("moteur de partie", () => {
       const s = await toVoting(code, tokens.ana);
       // Les navigateurs de Bob et Cy demandent l'état aussi : sinon, au bout de 15 s, ils seraient absents.
       for (const t of Object.values(tokens)) await game.getState(code, t);
-      heard.add(currentTrack(s.round!.trackId).deezer_id);
+      heard.add((await currentTrack(code, s.round!.trackId)).deezer_id);
       for (const t of Object.values(tokens)) await game.vote(code, t, { trackId: s.round!.trackId, personId: "ana" });
       await game.nextTrack(code, tokens.ana); // révélation → classement (ou fin à la dernière manche)
       if (round < 5) await game.nextTrack(code, tokens.ana); // classement → manche suivante
@@ -192,9 +205,7 @@ describe("moteur de partie", () => {
     assert.equal((await game.getState(code, tokens.ana)).status, "lobby");
     await game.startGame(code, tokens.ana);
     for (let i = 0; i < 20 && !(await game.prepareStep(code, tokens.ana)).done; i++);
-    const db = JSON.parse(readFileSync(join(DIR, "local-db", "db.json"), "utf8"));
-    const room = db.rooms.find((r: { code: string }) => r.code === code);
-    const fresh = db.tracks.filter((t: { room_id: string; position: number | null }) => t.room_id === room.id && t.position !== null);
+    const fresh = (await roomTracks(code)).filter((t) => t.position !== null);
     assert.equal(fresh.length, 6);
     for (const t of fresh) assert.ok(!heard.has(t.deezer_id), "un morceau déjà joué est revenu");
     for (const t of fresh) assert.ok(ownerOf.has(t.deezer_id));
