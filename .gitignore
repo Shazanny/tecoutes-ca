@@ -58,3 +58,6 @@ next-env.d.ts
 
 # police téléchargée par docs/readme/generer_svg.py
 /docs/readme/.cache/
+
+# police téléchargée par docs/readme/generer_svg.py (quel que soit le dossier)
+docs/**/.cache/
