@@ -97,7 +97,7 @@ morceaux, un par personne ([`docs/readme/logo/`](docs/readme/logo/)).
 <sub>Styles et artistes comptés dans nos propres CSV (<code>data/players/</code>). Images générées par
 <a href="docs/readme/generer_svg.py"><code>generer_svg.py</code></a> et <a href="docs/readme/generer_doc.py"><code>generer_doc.py</code></a>
 (dans <code>docs/readme/</code>) : polices Bungee et Fredoka (OFL), icônes Lucide (ISC) et Simple Icons (CC0),
-pochettes via Deezer.</sub>
+pochettes via Deezer. Détail et licences : <a href="docs/readme/CREDITS.md"><code>CREDITS.md</code></a>.</sub>
 
 ---
 
