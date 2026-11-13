@@ -4,6 +4,8 @@
 // la vraie pochette n'arrive qu'à la révélation, avec le son.
 // Sans dépendance serveur : testé dans cover-blur.test.ts.
 
+import { trackKey } from "./text";
+
 /** Côté (px) de la vignette envoyée à chaque étape. */
 export const COVER_SIZES = [6, 12, 24] as const;
 /** Flou ajouté par le navigateur à chaque étape (px), sur la vignette agrandie. */
@@ -44,6 +46,19 @@ const DEEZER_COVER = /^(https:\/\/(?:cdn-images|e-cdns-images)\.dzcdn\.net\/imag
 export function hasCover(cover: string | null | undefined): cover is string {
   if (!cover) return false;
   return DEEZER_COVER.test(cover) || cover.startsWith("data:image/");
+}
+
+/**
+ * Clés de la pochette d'un morceau : deux morceaux qui en partagent une montrent la même image, donc
+ * une fois la première reconnue, la seconde est donnée. L'image Deezer (même pochette sous un autre
+ * nom : réédition, single tiré de l'album) et le nom de l'album chez le même artiste (deluxe…).
+ */
+export function coverKeys(track: { cover: string | null | undefined; album: string | null | undefined; artist: string }): string[] {
+  const keys: string[] = [];
+  const image = track.cover?.match(DEEZER_COVER)?.[1].match(/[0-9a-f]{32}/i)?.[0];
+  if (image) keys.push(`img:${image.toLowerCase()}`);
+  if (track.album?.trim()) keys.push(`album:${trackKey(track.album, track.artist)}`);
+  return keys;
 }
 
 /** Adresse de la même pochette Deezer en `size` × `size` px, null si ce n'est pas une pochette Deezer. */

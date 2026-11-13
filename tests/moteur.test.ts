@@ -71,7 +71,10 @@ async function currentTrack(code: string, trackId: string) {
   return track;
 }
 
-async function newGame(settings: Record<string, unknown> = {}) {
+async function newGame(
+  settings: Record<string, unknown> = {},
+  beforeStart?: (code: string, tokens: Record<keyof typeof PEOPLE, string>) => Promise<void>,
+) {
   const host = await game.createRoom({
     presentPersons: Object.keys(PEOPLE),
     personId: "ana",
@@ -82,6 +85,7 @@ async function newGame(settings: Record<string, unknown> = {}) {
   const cy = await game.joinRoom(host.code, { personId: "cy" });
   const tokens = { ana: host.token, bob: bob.token, cy: cy.token };
   for (const t of Object.values(tokens)) await game.setReady(host.code, t, true);
+  await beforeStart?.(host.code, tokens);
   await game.startGame(host.code, host.token);
   for (let i = 0; i < 20 && !(await game.prepareStep(host.code, host.token)).done; i++);
   return { code: host.code, tokens };
@@ -102,6 +106,32 @@ describe("moteur de partie", () => {
     const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
     assert.equal(drawn.length, 12);
     for (const t of drawn) assert.ok(fakeHasLyrics(t.deezer_id), `${t.title} n'a pas de paroles`);
+  });
+
+  test("mode difficile : un morceau choisi à la main sans paroles est écarté, et c'est dit", async () => {
+    const { fakeCatalog, fakeHasLyrics } = await import("../src/lib/fake-deezer");
+    const pick = fakeCatalog().find((t) => !fakeHasLyrics(t.id) && !ownerOf.has(t.id))!;
+    const { code, tokens } = await newGame({ mode: "lyrics" }, async (c, t) => {
+      await game.addPick(c, t.bob, pick.id);
+    });
+    assert.ok(!(await roomTracks(code)).some((t) => t.deezer_id === pick.id && t.position !== null));
+    const s = await game.getState(code, tokens.ana);
+    assert.ok(s.notes.some((n) => n.includes("Sans paroles") && n.includes(pick.title)), s.notes.join(" | "));
+  });
+
+  test("mode difficile : LRCLIB en panne, on garde les morceaux au lieu de tout écarter", async () => {
+    (globalThis as { __qeLyrics?: Map<number, unknown> }).__qeLyrics?.clear();
+    process.env.QE_FAUX_LRCLIB = "panne";
+    try {
+      const { code, tokens } = await newGame({ mode: "lyrics", tracksPerPerson: 4 });
+      const s = await game.getState(code, tokens.ana);
+      assert.equal(s.status, "playing");
+      assert.equal((await roomTracks(code)).filter((t) => t.position !== null).length, 12);
+      assert.ok(s.notes.some((n) => n.includes("LRCLIB")), s.notes.join(" | "));
+    } finally {
+      delete process.env.QE_FAUX_LRCLIB;
+      (globalThis as { __qeLyrics?: Map<number, unknown> }).__qeLyrics?.clear();
+    }
   });
 
   test("tirage : même nombre de morceaux pour chacun, jamais deux fois la même personne de suite", async () => {
@@ -152,6 +182,27 @@ describe("moteur de partie", () => {
     const sound = await game.previewFor(code, tokens.ana);
     assert.ok(sound.url);
     assert.equal(sound.later, false);
+  });
+
+  test("mode pochette : jamais deux morceaux du même album (la pochette serait un cadeau)", async () => {
+    const { fakeCatalog } = await import("../src/lib/fake-deezer");
+    // Deux morceaux choisis à la main sur le même album, hors des bibliothèques : un seul passe.
+    const byAlbum = Map.groupBy(fakeCatalog().filter((t) => !ownerOf.has(t.id)), (t) => t.album);
+    const [a, b] = [...byAlbum.values()].find((l) => l.length >= 2)!;
+    const { code, tokens } = await newGame({ mode: "cover", tracksPerPerson: 6 }, async (c, t) => {
+      await game.addPick(c, t.cy, a.id);
+      await game.addPick(c, t.cy, b.id);
+    });
+    const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+    const albums = drawn.map((t) => `${t.album}|${t.artist}`);
+    assert.equal(new Set(albums).size, albums.length, albums.join(" ; "));
+    // Chaque bibliothèque a 6 morceaux sur 5 albums : 5 morceaux tirés, pas 6. Cy a en plus son choix.
+    const count = (p: string) => drawn.filter((t) => t.drawn_for === p).length;
+    assert.deepEqual([count("ana"), count("bob"), count("cy")], [5, 5, 6]);
+    assert.equal(drawn.filter((t) => t.deezer_id === a.id || t.deezer_id === b.id).length, 1);
+    const s = await game.getState(code, tokens.ana);
+    assert.equal(s.status, "playing");
+    assert.ok(s.notes.some((n) => n.includes("Même pochette") && (n.includes(a.title) || n.includes(b.title))), s.notes.join(" | "));
   });
 
   test("on ne vote pas avant le début de l'extrait", async () => {

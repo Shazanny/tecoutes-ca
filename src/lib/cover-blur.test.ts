@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { coverStage, hasCover, nextCoverStageAt, plainCoverSvg, tinyCoverUrl } from "./cover-blur";
+import { coverKeys, coverStage, hasCover, nextCoverStageAt, plainCoverSvg, tinyCoverUrl } from "./cover-blur";
 
 const T0 = 1_800_000_000_000;
 const DEEZER = "https://cdn-images.dzcdn.net/images/cover/5718f7c81c27e0b2417e2a4c45224f8a/500x500-000000-80-0-0.jpg";
+const OTHER = "https://cdn-images.dzcdn.net/images/cover/0123456789abcdef0123456789abcdef/500x500-000000-80-0-0.jpg";
 
 describe("pochette floue", () => {
   test("trois étapes : début du vote, tiers du chrono, deux tiers", () => {
@@ -43,6 +44,21 @@ describe("pochette floue", () => {
     assert.ok(!hasCover("https://cdn-images.dzcdn.net/images/cover//500x500-000000-80-0-0.jpg"));
     assert.ok(!hasCover(null));
     assert.ok(hasCover("data:image/svg+xml;utf8,%3Csvg%3E%3C%2Fsvg%3E"));
+  });
+
+  test("même pochette : même image Deezer, ou même album du même artiste", () => {
+    const ram = coverKeys({ cover: DEEZER, album: "Random Access Memories", artist: "Daft Punk" });
+    const shared = (a: string[], b: string[]) => a.some((k) => b.includes(k));
+    // Même image sous un autre nom (réédition, single tiré de l'album…).
+    assert.ok(shared(ram, coverKeys({ cover: DEEZER.replace("500x500", "1000x1000"), album: "RAM (Édition 10 ans)", artist: "Daft Punk" })));
+    // Même album, autre adresse (édition deluxe, invité en plus).
+    const deluxe = coverKeys({ cover: OTHER, album: "Random Access Memories (Deluxe)", artist: "Daft Punk feat. Pharrell Williams" });
+    assert.ok(shared(ram, deluxe));
+    // Autre album du même artiste, ou même nom d'album chez un autre artiste.
+    assert.ok(!shared(ram, coverKeys({ cover: OTHER, album: "Discovery", artist: "Daft Punk" })));
+    assert.ok(!shared(ram, coverKeys({ cover: OTHER, album: "Random Access Memories", artist: "Justice" })));
+    // Sans nom d'album, pas de clé inventée : seulement l'image.
+    assert.deepEqual(coverKeys({ cover: null, album: "", artist: "Daft Punk" }), []);
   });
 
   test("pochette du faux Deezer : la couleur, sans les initiales", () => {
