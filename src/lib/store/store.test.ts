@@ -6,20 +6,24 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, describe, test } from "node:test";
-import type { SqliteStore } from "./sqlite-store";
+import { sqliteAvailable, type SqliteStore } from "./sqlite-store";
 import type { AccountRow, PlayerRow, RoomRow, Store, TrackRow, VoteRow } from "./types";
+
+// Sur Node 22.12 (version minimale du projet), node:sqlite n'est pas encore là sans option : le jeu
+// garde alors les fichiers JSON, et les tests SQLite sont sautés.
+const SKIP_SQLITE = sqliteAvailable() ? false : `node:sqlite indisponible sur Node ${process.version}`;
 
 const DIR = mkdtempSync(join(tmpdir(), "qe-store-"));
 process.env.QE_DATA_DIR = DIR; // lu au chargement du stockage par fichiers
 
 let fileStoreRef: Store;
-let sqliteRef: SqliteStore;
+let sqliteRef: SqliteStore | undefined;
 before(async () => {
   fileStoreRef = (await import("./file-store")).fileStore;
-  sqliteRef = (await import("./sqlite-store")).createSqliteStore(join(DIR, "contrat.sqlite"));
+  if (!SKIP_SQLITE) sqliteRef = (await import("./sqlite-store")).createSqliteStore(join(DIR, "contrat.sqlite"));
 });
 after(() => {
-  sqliteRef.close(); // sous Windows, un fichier ouvert ne se supprime pas
+  sqliteRef?.close(); // sous Windows, un fichier ouvert ne se supprime pas
   rmSync(DIR, { recursive: true, force: true });
 });
 
@@ -39,8 +43,8 @@ const vote = (r: RoomRow, t: TrackRow, p: PlayerRow, voted: string): VoteRow => 
 const account = (id: string): AccountRow => ({ id, name: id, password_hash: "x:y", session_hashes: [], avatar_type: null, avatar_version: null, library_count: null, created_at: iso(), updated_at: iso() });
 
 for (const kind of ["fichiers", "sqlite"] as const) {
-  describe(`stockage ${kind}`, () => {
-    const s = () => (kind === "fichiers" ? fileStoreRef : sqliteRef);
+  describe(`stockage ${kind}`, { skip: kind === "sqlite" && SKIP_SQLITE }, () => {
+    const s = () => (kind === "fichiers" ? fileStoreRef : sqliteRef!);
 
     test("salon : création, lecture par code, mise à jour (updated_at avance), transition conditionnelle", async () => {
       const r = room();
@@ -210,7 +214,7 @@ for (const kind of ["fichiers", "sqlite"] as const) {
   });
 }
 
-describe("migration vers SQLite", () => {
+describe("migration vers SQLite", { skip: SKIP_SQLITE }, () => {
   test("au premier lancement, reprend les profils et les parties des fichiers JSON", async () => {
     const dir = mkdtempSync(join(tmpdir(), "qe-migration-"));
     const previous = process.env.QE_DATA_DIR;

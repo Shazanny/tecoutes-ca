@@ -329,10 +329,20 @@ export function createSqliteStore(file: string, sqlite: SqliteModule = loadSqlit
   return store;
 }
 
+/** node:sqlite sans option : Node 22.13 ou plus récent (sur Node 22.12, il faut --experimental-sqlite). */
+export function sqliteAvailable(): boolean {
+  try {
+    return Boolean(loadSqlite());
+  } catch {
+    return false;
+  }
+}
+
 function loadSqlite(): SqliteModule {
   const getBuiltin = (process as unknown as { getBuiltinModule?: (id: string) => unknown }).getBuiltinModule;
-  if (!getBuiltin) throw new Error("node:sqlite demande Node 22.13 ou plus récent.");
-  return getBuiltin("node:sqlite") as SqliteModule;
+  const mod = getBuiltin?.call(process, "node:sqlite") as SqliteModule | undefined;
+  if (!mod?.DatabaseSync) throw new Error(`node:sqlite demande Node 22.13 ou plus récent, ici ${process.version}`);
+  return mod;
 }
 
 /** Premier lancement : reprend les données des fichiers JSON (sans les toucher). */
