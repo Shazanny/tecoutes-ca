@@ -2,7 +2,7 @@
 // SUPABASE_SERVICE_ROLE_KEY sont définis. La clé service_role reste côté serveur.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { AccountRow, CacheRow, LibraryFileRow, RoomPatch, Store } from "./types";
+import type { AccountRow, CacheRow, LibraryFileRow, PersonStats, RatingRow, RoomPatch, Store } from "./types";
 
 let client: SupabaseClient | null = null;
 
@@ -224,5 +224,30 @@ export const supabaseStore: Store = {
   },
   async deleteAvatar(accountId) {
     check(await db().from("account_avatars").delete().eq("account_id", accountId));
+  },
+
+  async listRatings(roomId) {
+    return many(await db().from("ratings").select("*").eq("room_id", roomId)) as RatingRow[];
+  },
+  async setRating(row) {
+    // Sans l'id : à l'insertion Postgres en génère un, à la mise à jour on garde l'ancien.
+    const { id: _id, ...rest } = row;
+    void _id;
+    check(await db().from("ratings").upsert(rest, { onConflict: "track_id,player_id" }).select("id"));
+    await signal(row.room_id);
+  },
+  async deleteRating(trackId, playerId) {
+    const rows = many(await db().from("ratings").delete().eq("track_id", trackId).eq("player_id", playerId).select("room_id"));
+    if (rows[0]) await signal(rows[0].room_id);
+  },
+
+  async getPersonStats(personIds) {
+    if (personIds.length === 0) return [];
+    const rows = many(await db().from("person_stats").select("data").in("person_id", personIds)) as { data: PersonStats }[];
+    return rows.map((r) => r.data);
+  },
+  async savePersonStats(rows) {
+    if (rows.length === 0) return;
+    check(await db().from("person_stats").upsert(rows.map((r) => ({ person_id: r.person_id, data: r, updated_at: r.updated_at }))));
   },
 };

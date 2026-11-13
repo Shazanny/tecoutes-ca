@@ -23,7 +23,7 @@ type RawTrack = {
   isrc?: string;
   preview?: string;
   artist?: { name: string };
-  album?: { title: string; cover_medium?: string; cover_big?: string };
+  album?: { id?: number; title: string; cover_medium?: string; cover_big?: string };
 };
 
 // Limite Deezer : 50 requêtes / 5 s. On reste en dessous avec une file d'attente
@@ -126,4 +126,12 @@ export async function resolveLibraryTrack(t: LibraryTrack): Promise<DeezerTrack 
     if (byIsrc && artistsMatch(t.artist, byIsrc.artist)) return byIsrc;
   }
   return findMatch(t.title, t.artist);
+}
+
+/** Style de l'album d'un morceau (« Rap/Hip Hop », « Metal »…) : deux appels, le morceau puis son album. */
+export async function trackGenre(id: number): Promise<string | null> {
+  const raw = await call<RawTrack>(`track/${id}`);
+  if (!raw?.album?.id) return null;
+  const album = await call<{ genres?: { data?: { name?: string }[] } }>(`album/${raw.album.id}`);
+  return album?.genres?.data?.[0]?.name?.trim() || null;
 }

@@ -10,6 +10,7 @@ import { PREVIEW_MS, speedWindowMs, VOTE_RULES, type RoomState, type RoundView }
 import { Avatar, ErrorText } from "../ui";
 import { LyricsCard, type LyricsState } from "./Lyrics";
 import { Equalizer, formatSeconds, TimerRing } from "./shared";
+import { RateButtons } from "./Rating";
 
 /** Phase de vote : le minuteur tourne, chacun choisit à qui appartient le morceau. */
 export function Question({
@@ -215,6 +216,11 @@ export function Question({
         {myVote && !timeUp && !locked && <span>Tu peux changer d&apos;avis jusqu&apos;à 5 s de la fin (le chrono repart de ton nouveau choix).</span>}
         {locked && <span className="font-semibold text-text">Vote verrouillé</span>}
         {timeUp && <span className="font-semibold text-text">Temps écoulé !</span>}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-center gap-3 border-t border-line pt-4 text-sm text-muted">
+        <span>Ce son, t&apos;en penses quoi ?</span>
+        <RateButtons state={state} round={round} />
       </div>
       <ErrorText>{error}</ErrorText>
     </div>

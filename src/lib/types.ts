@@ -1,4 +1,6 @@
 // Types partagés entre le serveur et le navigateur.
+import type { CalloutTone } from "./callouts";
+import type { GameTitle, TitleId } from "./titles";
 
 export type AudioMode = "all" | "host";
 
@@ -127,6 +129,10 @@ export type RevealView = {
   album: string;
   cover: string | null;
   owners: string[];
+  /** Style Deezer de l'album (« Rap/Hip Hop »…), null s'il n'est pas (encore) connu. */
+  genre: string | null;
+  /** Pouces de tout le monde sur ce morceau, visibles à la révélation. */
+  ratings: { playerId: string; value: 1 | -1 }[];
   /** Détail des points : base + difficulté + rapidité ; `ms` = temps de réponse depuis le début de l'extrait. */
   votes: { playerId: string; personId: string; points: number; difficulty: number; speed: number; penalty: number; ms: number }[];
 };
@@ -147,6 +153,8 @@ export type RoundView = {
   myVote: string | null;
   /** Mon temps de réponse (ms depuis le début de l'extrait), pour le bonus de rapidité. */
   myVoteMs: number | null;
+  /** Mon pouce sur ce morceau (j'aime / j'aime pas), null sans avis. */
+  myRating: 1 | -1 | null;
   /** Absent si l'hôte a masqué les votes. */
   votedPlayerIds?: string[];
   reveal?: RevealView;
@@ -170,7 +178,7 @@ export type ScoreView = {
 
 export type RecapView = {
   personId: string;
-  tracks: { title: string; artist: string; cover: string | null; foundBy: string[] }[];
+  tracks: { title: string; artist: string; cover: string | null; foundBy: string[]; likes: number; dislikes: number; genre: string | null }[];
 }[];
 
 export type RoomState = {
@@ -197,6 +205,8 @@ export type RoomState = {
   round: RoundView | null;
   scores: ScoreView[];
   recap: RecapView | null;
+  /** Titres de fin de partie (« Oreille absolue », « Goûts de chiotte »…), quand la partie est finie. */
+  titles: GameTitle[] | null;
 };
 
 export type OpenRoom = {
@@ -209,4 +219,25 @@ export type OpenRoom = {
   round: { index: number; total: number } | null;
   /** Personnes présentes sans joueur (ou dont le joueur est absent) : elles peuvent encore rejoindre, même partie lancée. */
   freePersons: string[];
+};
+
+/** Mes statistiques cumulées, sur la page de mon profil. */
+export type PersonStatsView = {
+  games: number;
+  wins: number;
+  rounds: number;
+  correct: number;
+  /** Bonnes réponses, en % des manches où j'ai voté. */
+  accuracy: number;
+  points: number;
+  /** Points par partie, en moyenne. */
+  average: number;
+  bestGame: number;
+  fastestMs: number | null;
+  /** Styles de mes morceaux passés en partie, puis de tout ce que j'ai entendu. */
+  genres: { name: string; count: number; percent: number }[];
+  heard: { name: string; count: number; percent: number }[];
+  likes: number;
+  dislikes: number;
+  titles: { id: TitleId; emoji: string; name: string; tone: CalloutTone; count: number }[];
 };

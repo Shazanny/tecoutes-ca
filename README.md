@@ -123,7 +123,7 @@ Puis ouvrir `http://localhost:4848`, **Créer un salon**, cocher les personnes e
   des bibliothèques des vrais joueurs, donc personne n'est spoilé. Alice et Emma ont un morceau en
   commun, pour tester les propriétaires multiples.
 - **Bots** : dès que le salon existe, ils prennent les places libres, se disent prêts et votent au
-  hasard, chacun à son rythme. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
+  hasard, chacun à son rythme, avec un pouce une fois sur deux. Il leur arrive de ne pas voter ou de changer d'avis. Ce qu'ils font
   s'affiche dans le terminal. Ils rejoignent aussi une partie déjà lancée, et quittent le salon
   2 minutes après la fin de la partie ou après 5 minutes sans que rien ne bouge. Ils ne prennent
   jamais la place d'un humain absent : on peut fermer son 2e navigateur et revenir la reprendre.
@@ -259,6 +259,48 @@ Seul le PC qui lance le serveur est concerné.
 - Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation : il n'est
   visible ni dans la console ni dans l'onglet réseau.
 
+## Pouces, titres et statistiques
+
+<img src="docs/readme/doc/pouces-titres.svg" width="100%" alt="Les pouces en l'air et vers le bas sur un morceau, les titres de fin de partie un par un, et les styles de ses morceaux dans Mes stats.">
+
+<details>
+<summary><b>Tout le détail</b> : pouces, fin de partie en pages, les dix titres, statistiques</summary>
+
+- **Pouces** : pendant le vote et la révélation, chacun peut mettre un pouce en l'air ou vers le bas
+  sur le morceau (« Ce son, t'en penses quoi ? »). Personne ne voit les pouces des autres avant la
+  révélation, où s'affichent qui a aimé et qui n'a pas aimé. Un nouveau clic sur le même pouce le retire.
+- **Style** : à la révélation, le serveur demande à Deezer le style de l'album (« Rap/Hip Hop »,
+  « Metal », « Films/Jeux vidéo »…). Il s'affiche sous l'artiste, et dans le récapitulatif de fin.
+  Au-delà de 2 s sans réponse, la révélation part sans.
+- **Titres de fin de partie**, sous le podium :
+
+  | Titre | Pour qui |
+  | --- | --- |
+  | 🎧 Oreille absolue | Le plus de bonnes réponses |
+  | ⚡ L'éclair | Le temps moyen le plus court sur ses bonnes réponses |
+  | 💎 Meilleurs goûts | Le plus de pouces en l'air reçus par ses morceaux (moins ceux vers le bas) |
+  | 🚽 Goûts de chiotte | Le bilan de pouces le plus bas sur ses morceaux, s'il est négatif |
+  | 📖 Livre ouvert | Ses morceaux trouvés par au moins 60 % des autres |
+  | 🕵️ Mystère ambulant | Ses morceaux trouvés par 40 % des autres ou moins |
+  | 🫠 Amnésique | Le plus de ses propres morceaux pas reconnus |
+  | 🙈 À côté de la plaque | Le plus de mauvaises réponses (au moins 3) |
+  | 🥰 Bon public / 🧐 Critique impitoyable | Le plus de pouces donnés en l'air / vers le bas (au moins 3) |
+
+  Les pouces qu'on met sur ses propres morceaux ne comptent pas. En cas d'égalité, le titre est
+  partagé, sauf si plus de la moitié des joueurs l'auraient : il ne distingue alors personne et
+  n'est pas décerné. Les règles sont dans `src/lib/titles.ts` (testées dans `titles.test.ts`).
+- **Statistiques** : à la fin de chaque partie, le serveur ajoute la partie aux statistiques de
+  chaque joueur (une seule fois, même si plusieurs PC voient la fin en même temps). Elles survivent
+  aux salons : `data/accounts/stats.json`, ou la table `person_stats` avec Supabase. Elles
+  s'affichent dans **Mon profil**, visibles seulement par soi :
+  parties et victoires, part de bonnes réponses, points par partie et record, réponse la plus
+  rapide, pouces reçus, titres gagnés, et surtout **les styles de ses morceaux** passés en partie
+  (et ceux de tout ce qu'on a entendu). Calcul dans `src/lib/stats.ts` (testé dans `stats.test.ts`).
+
+Avec Supabase : relancer `supabase/schema.sql` (nouvelles tables `ratings` et `person_stats`,
+nouvelle colonne `tracks.genre`).
+</details>
+
 ## Bibliothèques des joueurs
 
 ```
@@ -309,6 +351,7 @@ profil** en haut de l'accueil.
 - **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
   par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
 - **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.
+- **Mes stats** : parties, bonnes réponses, styles de ses morceaux, titres gagnés (voir « Pouces, titres et statistiques »).
 - Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
 
 Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est
