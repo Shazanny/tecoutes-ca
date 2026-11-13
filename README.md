@@ -327,6 +327,7 @@ des morceaux est découpée en étapes de quelques secondes.
 | `npm run simulation` | Partie de test avec de fausses personnes et des bots (port 4848) |
 | `npm run normalize` | Régénère `data/generated/` depuis les CSV |
 | `npm run test:import` | Teste la lecture des CSV |
+| `npm test` | Tests unitaires (points, annonces, normalisation des titres) |
 | `npm run pare-feu` | Ouvre le pare-feu Windows (PowerShell administrateur) |
 | `npm run typecheck` | Vérifie les types (comme la CI) |
 

@@ -32,6 +32,7 @@ normalize: $(DEPS)
 	npm run normalize
 
 test: $(DEPS)
+	npm test
 	npm run test:import
 
 aide:
@@ -40,4 +41,4 @@ aide:
 	@echo make simulation partie de test avec de fausses personnes et des bots
 	@echo make pare-feu   ouvre le pare-feu Windows, PowerShell administrateur
 	@echo make normalize  regenere les bibliotheques depuis les CSV
-	@echo make test       teste la lecture des CSV
+	@echo make test       tests unitaires et lecture des CSV
