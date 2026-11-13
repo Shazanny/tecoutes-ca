@@ -3,6 +3,7 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
+import { lockedFor, waitText, withFailure } from "./login-throttle";
 import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
@@ -71,10 +72,20 @@ function cleanName(name: unknown): string {
   return s;
 }
 
+/** Mot de passe pour se connecter : les anciens profils peuvent avoir un mot de passe de 4 caractères. */
 function cleanPassword(password: unknown): string {
   const s = typeof password === "string" ? password : "";
   if (s.length < 4) throw new GameError(400, "Le mot de passe doit faire au moins 4 caractères.");
   if (s.length > 100) throw new GameError(400, "Le mot de passe est trop long.");
+  return s;
+}
+
+/** Nouveau mot de passe (création, première connexion d'un profil d'origine) : 6 caractères minimum. */
+const NEW_PASSWORD_MIN = 6;
+
+function cleanNewPassword(password: unknown): string {
+  const s = cleanPassword(password);
+  if (s.length < NEW_PASSWORD_MIN) throw new GameError(400, `Choisis un mot de passe d'au moins ${NEW_PASSWORD_MIN} caractères.`);
   return s;
 }
 
@@ -88,7 +99,7 @@ function slugOf(name: string): string {
 
 export async function createAccount(body: { name?: unknown; password?: unknown }) {
   const name = cleanName(body.name);
-  const password = cleanPassword(body.password);
+  const password = cleanNewPassword(body.password);
   const id = slugOf(name);
   if (!id) throw new GameError(400, "Ce prénom ne contient aucune lettre.");
   const taken = builtinPersons().find((p) => p.id === id);
@@ -122,11 +133,21 @@ export async function login(body: { id?: unknown; password?: unknown }) {
   const password = cleanPassword(body.password);
   const account = await store().getAccount(id);
   if (account) {
-    if (!(await checkPassword(password, account.password_hash))) throw new GameError(401, "Mot de passe incorrect.");
-    return { id, token: await openSession(account), claimed: false };
+    // Trop d'essais ratés récemment : on ne vérifie même pas le mot de passe.
+    const now = Date.now();
+    const wait = lockedFor(account.failed_logins, now);
+    if (wait > 0) throw new GameError(429, `Trop de mots de passe faux pour ce profil : réessaie ${waitText(wait)}.`);
+    if (!(await checkPassword(password, account.password_hash))) {
+      await store().updateAccount(id, { failed_logins: withFailure(account.failed_logins, now) });
+      throw new GameError(401, "Mot de passe incorrect.");
+    }
+    if (account.failed_logins?.length) await store().updateAccount(id, { failed_logins: [] });
+    return { id, token: await openSession({ ...account, failed_logins: [] }), claimed: false };
   }
   const builtin = builtinPersons().find((p) => p.id === id);
   if (!builtin) throw new GameError(404, "Ce profil n'existe pas.");
+  // Profil d'origine pas encore réclamé : ce mot de passe devient le sien.
+  cleanNewPassword(password);
   const now = nowIso();
   const row: AccountRow = {
     id,

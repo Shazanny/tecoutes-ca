@@ -268,7 +268,7 @@ Tester l'import : `npm run test:import`, qui utilise un faux CSV par format dans
 Chacun peut aussi créer son profil depuis le jeu, sans toucher aux fichiers : bouton **Créer mon
 profil** en haut de l'accueil.
 
-- **Création** : un prénom et un mot de passe, pas d'e-mail. Le profil apparaît tout de suite dans
+- **Création** : un prénom et un mot de passe (6 caractères minimum), pas d'e-mail. Le profil apparaît tout de suite dans
   la liste des personnes quand on crée un salon.
 - **Profils d'origine** (ceux de `data/persons.json`) : « J'ai déjà un profil », puis choisir un mot
   de passe à la première connexion. Tant que personne ne l'a fait, n'importe qui peut le réclamer.
@@ -283,7 +283,11 @@ profil** en haut de l'accueil.
 - **Photo** : JPEG, PNG ou WebP. Le navigateur la recadre en carré et la réduit avant l'envoi.
 - Connecté à un profil, on est présélectionné quand on crée ou rejoint un salon.
 
-Les mots de passe sont chiffrés (scrypt). Les profils sont stockés dans `data/accounts/`, qui n'est
+Les mots de passe sont chiffrés (scrypt). Après 10 mots de passe faux en 10 minutes sur un même
+profil, il refuse toute connexion le temps que la fenêtre se vide (`src/lib/login-throttle.ts`) :
+de quoi décourager quelqu'un qui essaierait de deviner, sans gêner une faute de frappe. Les heures des
+erreurs sont gardées sur le profil (`failed_logins`), pas en mémoire : ça marche aussi en ligne.
+Avec Supabase : relancer `supabase/schema.sql` (colonne `accounts.failed_logins`). Les profils sont stockés dans `data/accounts/`, qui n'est
 pas versionné : copier ce dossier pour les garder en changeant de PC. Avec Supabase, ils vont dans
 les tables `accounts`, `account_files` et `account_avatars`.
 

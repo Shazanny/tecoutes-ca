@@ -91,10 +91,10 @@ function CreateForm() {
           value={password}
           onChange={(e) => setPassword(e.target.value)}
         />
-        <p className="mt-1 text-xs text-muted">Au moins 4 caractères. Il sert à modifier ton profil depuis n&apos;importe quel PC.</p>
+        <p className="mt-1 text-xs text-muted">Au moins 6 caractères. Il sert à modifier ton profil depuis n&apos;importe quel PC.</p>
       </div>
       <ErrorText>{error}</ErrorText>
-      <button className="btn btn-primary w-full py-3" disabled={busy || name.trim().length < 2 || password.length < 4}>
+      <button className="btn btn-primary w-full py-3" disabled={busy || name.trim().length < 2 || password.length < 6}>
         {busy ? "Création…" : "Créer mon profil"}
       </button>
     </form>
@@ -174,7 +174,7 @@ function LoginForm({ persons }: { persons: PublicPerson[] | null }) {
             />
           </div>
           <ErrorText>{error}</ErrorText>
-          <button className="btn btn-primary w-full py-3" disabled={busy || password.length < 4}>
+          <button className="btn btn-primary w-full py-3" disabled={busy || password.length < (claim ? 6 : 4)}>
             {busy ? "Connexion…" : claim ? "Protéger mon profil" : "Se connecter"}
           </button>
         </motion.div>

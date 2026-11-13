@@ -136,6 +136,9 @@ create table if not exists account_avatars (
   data text not null
 );
 
+-- Heures des derniers mots de passe faux (limite d'essais par profil).
+alter table accounts add column if not exists failed_logins bigint[] not null default '{}';
+
 create table if not exists room_signals (
   code text primary key,
   version bigint not null default 0

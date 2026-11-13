@@ -110,6 +110,8 @@ export type AccountRow = {
   password_hash: string;
   /** Empreintes SHA-256 des jetons de session encore valides. */
   session_hashes: string[];
+  /** Heures (ms) des derniers mots de passe faux, pour limiter les essais (login-throttle.ts). */
+  failed_logins?: number[];
   /** Type MIME de la photo de profil, null sans photo. */
   avatar_type: string | null;
   /** Change à chaque nouvelle photo, pour que les navigateurs la rechargent. */
