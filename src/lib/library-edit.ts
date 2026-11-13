@@ -29,6 +29,29 @@ async function fetchJson<T>(url: string): Promise<T | null> {
   }
 }
 
+/**
+ * Lien court Deezer (link.deezer.com, deezer.page.link) : on suit les redirections une par une, et
+ * seulement vers des adresses Deezer. Sans ça, un lien court qui redirige ailleurs ferait appeler au
+ * serveur n'importe quelle adresse, y compris sur le réseau local (box, autre PC…).
+ */
+async function followDeezerShortLink(url: string): Promise<number | undefined> {
+  let current = url;
+  for (let hop = 0; hop < 4; hop++) {
+    const link = parseMusicLink(current);
+    if (link.kind === "deezer") return link.id;
+    if (link.kind !== "deezer-short") return undefined;
+    try {
+      const res = await fetch(link.url, { redirect: "manual", signal: AbortSignal.timeout(6000) });
+      const next = res.headers.get("location");
+      if (!next) return undefined;
+      current = new URL(next, link.url).toString();
+    } catch {
+      return undefined;
+    }
+  }
+  return undefined;
+}
+
 /** Ce qu'on demande à Deezer pour un lien : l'ID exact (Deezer), sinon une recherche titre + artiste. */
 async function lookupFor(input: string, followed = false): Promise<{ id?: number; query?: string }> {
   const link = parseMusicLink(input);
@@ -37,12 +60,7 @@ async function lookupFor(input: string, followed = false): Promise<{ id?: number
       return { id: link.id };
     case "deezer-short": {
       if (followed) return {};
-      try {
-        const res = await fetch(link.url, { redirect: "follow", signal: AbortSignal.timeout(6000) });
-        return lookupFor(res.url, true);
-      } catch {
-        return {};
-      }
+      return { id: await followDeezerShortLink(link.url) };
     }
     case "spotify": {
       // L'oEmbed de Spotify donne le titre, sans l'artiste : on propose les résultats Deezer.
