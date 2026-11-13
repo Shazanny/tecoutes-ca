@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120" aria-hidden="true">
+<style>
+  .bob { transform-box: fill-box; transform-origin: center; animation: bob 3.2s ease-in-out -2.70s infinite; }
+  .ring { animation: ring 3.2s ease-in-out -2.70s infinite; }
+  @keyframes bob { 0%, 100% { transform: translateY(3px) rotate(-4deg); } 50% { transform: translateY(-4px) rotate(4deg); } }
+  @keyframes ring { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) { .bob, .ring { animation: none; } }
+</style>
+<rect x="6" y="6" width="108" height="108" rx="30" fill="#16161a" stroke="#2c2c33" stroke-width="2"/>
+<rect class="ring" x="6" y="6" width="108" height="108" rx="30" fill="#3b82f6" fill-opacity=".08" stroke="#3b82f6" stroke-width="2.5"/>
+<g class="bob"><g transform="translate(33.0 33.0) scale(2.2500)" fill="none" stroke="#3b82f6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="18" r="3" /><circle cx="6" cy="6" r="3" /><path d="M13 6h3a2 2 0 0 1 2 2v7" /><line x1="6" x2="6" y1="9" y2="21" /></g></g>
+</svg>

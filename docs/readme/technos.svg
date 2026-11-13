@@ -23,7 +23,7 @@
   <text x="96.0" y="172" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2f2f4">Next.js 16</text>
   <text x="96.0" y="192" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" fill="#a3a3ad">le site et l'API</text>
 </g><g>
-  <g transform="translate(208.0 44)"><path class="pop" d="M-6 0a7 5.4 -20 1 0 14 0a7 5.4 -20 1 0 -14 0zM6 -1.5V-28c6 2 11 6 10 13 2-5-3-8-7-9V-1.5z" fill="#fbbf24" style="animation-delay:0.13s"/></g>
+  <g transform="translate(208.0 44)"><path class="pop" d="M-6 0a7 5.4 -20 1 0 14 0a7 5.4 -20 1 0 -14 0zM6 -1.5V-28c6 2 11 6 10 13 2-5-3-8-7-9V-1.5z" fill="#3b82f6" style="animation-delay:0.13s"/></g>
   <g class="hop" style="animation-delay:0.13s">
     <rect x="166.0" y="60" width="84" height="84" rx="20" fill="#16161a" stroke="#2c2c33" stroke-width="2"/>
     <rect class="lit" x="166.0" y="60" width="84" height="84" rx="20" fill="#61dafb" fill-opacity=".1" stroke="#61dafb" stroke-width="2.5" style="animation-delay:0.13s"/>
@@ -50,7 +50,7 @@
   <text x="432.0" y="172" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2f2f4">Tailwind 4</text>
   <text x="432.0" y="192" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" fill="#a3a3ad">le style</text>
 </g><g>
-  <g transform="translate(544.0 44)"><path class="pop" d="M-14 2a6.4 4.8 -20 1 0 12.8 0a6.4 4.8 -20 1 0 -12.8 0zM12 -2a6.4 4.8 -20 1 0 12.8 0a6.4 4.8 -20 1 0 -12.8 0zM-3.5 0.5V-24L23 -30V-3.5H20V-21.5L-0.5 -16.5V0.5z" fill="#fbbf24" style="animation-delay:0.52s"/></g>
+  <g transform="translate(544.0 44)"><path class="pop" d="M-14 2a6.4 4.8 -20 1 0 12.8 0a6.4 4.8 -20 1 0 -12.8 0zM12 -2a6.4 4.8 -20 1 0 12.8 0a6.4 4.8 -20 1 0 -12.8 0zM-3.5 0.5V-24L23 -30V-3.5H20V-21.5L-0.5 -16.5V0.5z" fill="#3b82f6" style="animation-delay:0.52s"/></g>
   <g class="hop" style="animation-delay:0.52s">
     <rect x="502.0" y="60" width="84" height="84" rx="20" fill="#16161a" stroke="#2c2c33" stroke-width="2"/>
     <rect class="lit" x="502.0" y="60" width="84" height="84" rx="20" fill="#5fa04e" fill-opacity=".1" stroke="#5fa04e" stroke-width="2.5" style="animation-delay:0.52s"/>
@@ -77,7 +77,7 @@
   <text x="768.0" y="172" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="700" fill="#f2f2f4">Supabase</text>
   <text x="768.0" y="192" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="12.5" fill="#a3a3ad">en ligne, en option</text>
 </g><g>
-  <g transform="translate(880.0 44)"><path class="pop" d="M-6 0a7 5.4 -20 1 0 14 0a7 5.4 -20 1 0 -14 0zM6 -1.5V-28c6 2 11 6 10 13 2-5-3-8-7-9V-1.5z" fill="#fbbf24" style="animation-delay:0.91s"/></g>
+  <g transform="translate(880.0 44)"><path class="pop" d="M-6 0a7 5.4 -20 1 0 14 0a7 5.4 -20 1 0 -14 0zM6 -1.5V-28c6 2 11 6 10 13 2-5-3-8-7-9V-1.5z" fill="#3b82f6" style="animation-delay:0.91s"/></g>
   <g class="hop" style="animation-delay:0.91s">
     <rect x="838.0" y="60" width="84" height="84" rx="20" fill="#16161a" stroke="#2c2c33" stroke-width="2"/>
     <rect class="lit" x="838.0" y="60" width="84" height="84" rx="20" fill="#a238ff" fill-opacity=".1" stroke="#a238ff" stroke-width="2.5" style="animation-delay:0.91s"/>
