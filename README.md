@@ -243,6 +243,12 @@ data/generated/<id>.json     généré : [{ title, artist }], seul fichier lu pa
 `npm run normalize` relit les CSV et affiche un résumé par joueur : lignes lues, titres gardés,
 lignes ignorées et pourquoi. Il tourne tout seul avant `npm run dev` et `npm run build`.
 
+**Exporter ses musiques** : le plus simple est [TuneMyMusic](https://www.tunemymusic.com/fr) (gratuit),
+qui exporte les titres likés et les playlists de Spotify, Deezer, Apple Music, YouTube Music… en CSV.
+Le jeu a un **tuto pas à pas avec captures** sur la page `/tuto` (lien « Première fois ? » sur
+l'accueil, et « Comment exporter mes musiques ? » dans le profil). Ses captures sont dans
+`public/tuto/`.
+
 Formats reconnus :
 - exports Spotify, Deezer et Apple Music, y compris l'export texte d'Apple Music en UTF-16
   avec tabulations ;

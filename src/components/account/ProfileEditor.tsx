@@ -3,6 +3,7 @@
 import { Camera, Check, CircleAlert, FileSpreadsheet, LogOut, Pencil, Plus, RefreshCw, Search, Trash2, Upload, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { api, ApiError, forgetAccountSession, type AccountSession } from "@/lib/client";
 import { fold } from "@/lib/text";
 import type { AccountView, ImportResult } from "@/lib/types";
@@ -236,7 +237,10 @@ function Imports({ me, onChange }: { me: AccountView; onChange: () => void }) {
           <h2 className="text-lg font-semibold">Mes musiques</h2>
           <p className="text-sm text-muted">
             Exports Spotify, Deezer, Apple Music ou YouTube Music en CSV. Un CSV avec quelques titres suffit pour en ajouter : ils
-            rejoignent ta liste, sans doublons.
+            rejoignent ta liste, sans doublons.{" "}
+            <Link href="/tuto" className="font-semibold text-text underline underline-offset-2">
+              Comment exporter mes musiques ?
+            </Link>
           </p>
         </div>
         <button type="button" className="btn btn-primary shrink-0" onClick={() => input.current?.click()} disabled={busy}>
