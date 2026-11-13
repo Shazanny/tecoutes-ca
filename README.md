@@ -104,7 +104,11 @@ Raccourcis pour la version optimisée :
 - **make** : `make` lance la version optimisée, `make dev` le mode développement,
   `make simulation` une partie de test avec des bots, `make aide` liste le reste. Sous Windows, make s'installe avec `winget install ezwinports.make`.
 
-Sans configuration, les parties sont enregistrées dans `data/local-db/` (fichiers JSON).
+Sans configuration, les parties et les profils sont enregistrés dans une base SQLite,
+`data/accounts/qui-ecoute.sqlite` (le module `node:sqlite` intégré à Node : rien à installer). Au
+premier lancement, les anciens fichiers JSON (`data/local-db/`, `data/accounts/*.json`) y sont repris,
+sans être touchés. `QE_STORE=fichiers` dans `.env.local` revient aux fichiers JSON (aussi utilisés
+automatiquement si Node est trop ancien pour `node:sqlite`).
 Supabase est facultatif (voir plus bas). `QE_DATA_DIR` dans `.env.local` permet d'utiliser un autre
 dossier que `data/`, par exemple pour tester sans toucher aux vraies parties.
 
@@ -258,7 +262,8 @@ Seul le PC qui lance le serveur est concerné.
   n'est pas décerné. Les règles sont dans `src/lib/titles.ts` (testées dans `titles.test.ts`).
 - **Statistiques** : à la fin de chaque partie, le serveur ajoute la partie aux statistiques de
   chaque joueur (une seule fois, même si plusieurs PC voient la fin en même temps). Elles survivent
-  aux salons : `data/accounts/stats.json`, ou la table `person_stats` avec Supabase. Elles
+  aux salons : dans la base locale (table `person_stats` de `data/accounts/qui-ecoute.sqlite`), ou la
+  table `person_stats` avec Supabase. Elles
   s'affichent dans **Mon profil**, visibles seulement par soi :
   parties et victoires, part de bonnes réponses, points par partie et record, réponse la plus
   rapide, pouces reçus, titres gagnés, et surtout **les styles de ses morceaux** passés en partie

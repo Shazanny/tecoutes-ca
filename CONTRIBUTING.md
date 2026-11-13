@@ -108,8 +108,8 @@ dans le README.
 
 - Le dépôt reste **privé** : il contient les bibliothèques musicales des joueurs.
 - Jamais de clé secrète dans le code ni dans une PR : elles vont dans `.env.local`, qui n'est pas versionné.
-- `data/accounts/` (profils, mots de passe chiffrés) et `data/local-db/` (parties) restent sur le PC
-  qui fait tourner le serveur.
+- `data/accounts/` (la base `qui-ecoute.sqlite` : profils, mots de passe chiffrés, parties) et
+  `data/local-db/` (anciennes parties en JSON) restent sur le PC qui fait tourner le serveur.
 - Le propriétaire d'un morceau n'est jamais envoyé aux navigateurs avant la révélation.
 - Le serveur ne garde aucun état en mémoire entre deux requêtes (compatible Vercel).
 - Le jeu ne lit jamais les CSV directement : seulement les JSON générés par `npm run normalize`
