@@ -1,6 +1,6 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { BookOpen, Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -39,6 +39,9 @@ export default function Home() {
         <p className="text-muted">
           Un extrait passe, tout le monde devine dans la bibliothèque de qui il se trouve. Des points pour les bonnes réponses, un classement à la fin.
         </p>
+        <Link href="/tuto" className="flex w-fit items-center gap-1.5 text-sm text-muted underline-offset-2 hover:text-text hover:underline">
+          <BookOpen size={15} className="text-accent" /> Première fois ? Importe tes musiques en 2 minutes
+        </Link>
       </motion.header>
 
       <motion.div initial={{ opacity: 0, scale: 0.97 }} animate={{ opacity: 1, scale: 1 }} transition={{ delay: 0.15 }} whileHover={{ scale: 1.015 }} whileTap={{ scale: 0.98 }}>
