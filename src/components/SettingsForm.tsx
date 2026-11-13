@@ -12,7 +12,7 @@ export function SettingsForm({ value, onChange, disabled = false }: { value: Set
           {(
             [
               ["audio", "Classique", "Un extrait de 30 s passe pendant le vote."],
-              ["lyrics", "Difficile : les paroles", "Quelques lignes de paroles, titre et artiste cachés. Le son passe à la révélation."],
+              ["lyrics", "Difficile : les paroles", "Quelques lignes de paroles, titre et artiste cachés, seulement des morceaux avec paroles. Le son passe à la révélation."],
             ] as const
           ).map(([mode, title, hint]) => (
             <label

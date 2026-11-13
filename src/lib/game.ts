@@ -464,10 +464,14 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const relaxed = (prep.relaxed ??= []);
   const alreadyPlayed = (key: string, deezerId: number) => played.has(key) || played.has(`dz:${deezerId}`);
 
+  // Mode difficile : un morceau sans paroles (instrumental, OST, trop rare pour LRCLIB) n'entre pas
+  // dans la partie ; on en tire un autre chez la même personne, comme pour un morceau introuvable.
+  const lyricsOnly = settingsOf(room).mode === "lyrics";
   const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
     usedIds.add(dz.id);
     usedKeys.add(key);
+    if (lyricsOnly && !(await lyricsExcerpt({ deezer_id: dz.id, title: dz.title, artist: dz.artist }))) return;
     const owners = new Set(findOwners(room, picks, keysByPerson, [key, trackKey(dz.title, dz.artist)], dz.id, isrc ?? dz.isrc));
     owners.add(personId);
     const row: TrackRow = {

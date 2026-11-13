@@ -3,6 +3,7 @@
 // - les tests du moteur de partie (tests/moteur.test.ts) ;
 // - la simulation hors ligne (SIM_HORS_LIGNE=1 make simulation).
 // Les extraits sont une seconde de silence, les pochettes des carrés de couleur.
+// Il donne aussi des paroles inventées (fakeLyrics), pour tester le mode difficile sans LRCLIB.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -75,3 +76,33 @@ export function fakeDeezer(path: string, params?: Record<string, string>): unkno
   }
   return { error: { code: 800, message: `faux Deezer : ${path} inconnu` } };
 }
+
+/** Paroles fictives : un morceau sur trois n'en a pas (ID multiple de 3), comme un instrumental. */
+export function fakeHasLyrics(id: number): boolean {
+  return id % 3 !== 0;
+}
+
+const FAKE_LINES = [
+  "On roule la nuit, les vitres baissées",
+  "Le son à fond sur le périph",
+  "Tout le monde connaît le refrain",
+  "Personne n'avoue l'écouter",
+  "Les lumières de la ville défilent",
+  "On se dit qu'on rentrera tôt",
+  "Le ciel devient orange",
+  "Encore un dernier tour",
+  "Mes potes chantent faux",
+  "La radio grésille un peu",
+  "Demain on recommence",
+  "Et la nuit ne finit pas",
+];
+
+/** Texte brut des paroles d'un morceau du catalogue fictif (null : pas de paroles). */
+export function fakeLyrics(title: string, artist: string): string | null {
+  const t = fakeCatalog().find((x) => fold(x.title) === fold(title) && fold(x.artist) === fold(artist));
+  if (!t || !fakeHasLyrics(t.id)) return null;
+  // Le titre revient dans le refrain : il sera caché pendant le vote.
+  const lines = FAKE_LINES.map((l, k) => (k % 4 === 3 ? `${l}, ${t.title}` : l));
+  return [...lines, `${t.title}, ${t.title}`, ...lines.slice(0, 4)].join("\n");
+}
+

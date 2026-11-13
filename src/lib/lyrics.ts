@@ -1,4 +1,5 @@
 import "server-only";
+import { fakeLyrics } from "./fake-deezer";
 import { buildExcerpt } from "./lyrics-excerpt";
 import { artistsMatch, primaryArtist, stripTitleNoise, titlesMatch } from "./text";
 import type { LyricPart } from "./types";
@@ -31,6 +32,8 @@ const usable = (r: LrcRecord | null | undefined): r is LrcRecord & { plainLyrics
 
 /** Texte brut des paroles : correspondance exacte, puis recherche vérifiée (titre ET artiste). */
 async function findLyrics(title: string, artist: string): Promise<string | null> {
+  // Tests du moteur et simulation hors ligne : paroles inventées du catalogue fictif, sans réseau.
+  if (process.env.QE_FAUX_DEEZER) return fakeLyrics(title, artist);
   const track_name = stripTitleNoise(title);
   const artist_name = primaryArtist(artist);
   const exact = await lrclib<LrcRecord>("get", { track_name, artist_name });

@@ -95,6 +95,15 @@ async function toVoting(code: string, token: string) {
 }
 
 describe("moteur de partie", () => {
+  test("mode difficile : seulement des morceaux avec paroles (les autres sont remplacés)", async () => {
+    const { fakeHasLyrics } = await import("../src/lib/fake-deezer");
+    // Chacun a 6 morceaux, dont 2 sans paroles : pour en avoir 4, le tirage doit écarter les 2 autres.
+    const { code } = await newGame({ mode: "lyrics", tracksPerPerson: 4 });
+    const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+    assert.equal(drawn.length, 12);
+    for (const t of drawn) assert.ok(fakeHasLyrics(t.deezer_id), `${t.title} n'a pas de paroles`);
+  });
+
   test("tirage : même nombre de morceaux pour chacun, jamais deux fois la même personne de suite", async () => {
     const { code, tokens } = await newGame();
     const s = await game.getState(code, tokens.ana);
