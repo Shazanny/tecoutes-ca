@@ -48,16 +48,16 @@ dans le README.
    npm run build
    ```
 
-   Si le changement touche le déroulé d'une partie (`src/lib/game.ts`), lancer aussi
-   `npm run test:moteur` : des parties complètes à trois, jouées en une seconde avec une horloge
-   simulée, le stockage par fichiers dans un dossier temporaire et un faux Deezer. Un nouveau
-   comportement du moteur s'accompagne d'un test dans `tests/moteur.test.ts`.
-
    Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
    partie complète contre des bots, avec des données à part et des morceaux
    tirés sur Deezer. Rien ne touche aux vraies parties, aux profils ni aux bibliothèques des joueurs
    (voir « Partie de test » dans le README). Pour tester avec les vraies personnes sans toucher aux
    vraies parties, `QE_DATA_DIR` dans `.env.local` peut pointer vers une copie de `data/`.
+
+   Si le changement touche le déroulé d'une partie (`src/lib/game.ts`), lancer aussi
+   `npm run test:moteur` : des parties complètes à trois, jouées en une seconde avec une horloge
+   simulée, le stockage par fichiers dans un dossier temporaire et un faux Deezer. Un nouveau
+   comportement du moteur s'accompagne d'un test dans `tests/moteur.test.ts`.
 
 3. **Commits courts, en français**, au présent : « Ajoute le malus du propriétaire »,
    « Corrige le chrono après un changement de vote ».
