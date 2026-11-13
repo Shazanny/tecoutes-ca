@@ -44,9 +44,14 @@ dans le README.
    ```bash
    npm run lint
    npm run typecheck
+   npm test              # tests unitaires (points, annonces, titres…)
    npm run test:import
    npm run build
    ```
+
+   Les tests unitaires sont des fichiers `*.test.ts` à côté du code qu'ils testent (`src/lib/scoring.test.ts`…).
+   Ils utilisent le lanceur de tests intégré à Node (`node:test`) via `tsx` : aucune dépendance en plus.
+   Une règle de calcul qui change (points, annonces…) change avec son test.
 
    Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
    partie complète contre des bots, avec des données à part et des morceaux
@@ -98,7 +103,7 @@ dans le README.
    git switch -c feat/mon-idee origin/dev
    ```
 
-3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm run test:import`, `npm run build`),
+3. Coder, vérifier (`npm run lint`, `npm run typecheck`, `npm test`, `npm run test:import`, `npm run build`),
    puis pousser sur sa copie : `git push -u origin feat/mon-idee`.
 4. Ouvrir la PR vers `Shazanny/tecoutes-ca`, branche `dev` :
    `gh pr create --repo Shazanny/tecoutes-ca --base dev`.

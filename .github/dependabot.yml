@@ -1,0 +1,36 @@
+# Mises à jour des dépendances proposées par Dependabot, en PR vers dev (jamais vers main).
+# Une seule PR par semaine pour les petites mises à jour, pour ne pas noyer les relecteurs.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+      time: "08:00"
+      timezone: Europe/Paris
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      mineures:
+        update-types: [minor, patch]
+    ignore:
+      # Next, React et eslint-config-next avancent ensemble : montée de version majeure à la main.
+      - dependency-name: next
+        update-types: [version-update:semver-major]
+      - dependency-name: eslint-config-next
+        update-types: [version-update:semver-major]
+      - dependency-name: react
+        update-types: [version-update:semver-major]
+      - dependency-name: react-dom
+        update-types: [version-update:semver-major]
+
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "chore(ci)"
