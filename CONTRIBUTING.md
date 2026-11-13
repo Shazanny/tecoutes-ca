@@ -48,6 +48,11 @@ dans le README.
    npm run build
    ```
 
+   Si le changement touche le déroulé d'une partie (`src/lib/game.ts`), lancer aussi
+   `npm run test:moteur` : des parties complètes à trois, jouées en une seconde avec une horloge
+   simulée, le stockage par fichiers dans un dossier temporaire et un faux Deezer. Un nouveau
+   comportement du moteur s'accompagne d'un test dans `tests/moteur.test.ts`.
+
    Et tester pour de vrai : le plus simple est `make simulation` (ou `npm run simulation`), une
    partie complète contre des bots, avec des données à part et des morceaux
    tirés sur Deezer. Rien ne touche aux vraies parties, aux profils ni aux bibliothèques des joueurs

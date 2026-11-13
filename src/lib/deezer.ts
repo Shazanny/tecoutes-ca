@@ -1,5 +1,6 @@
 import "server-only";
 import type { LibraryTrack } from "./import";
+import { fakeDeezer } from "./fake-deezer";
 import { artistsMatch, stripTitleNoise, titlesMatch } from "./text";
 
 // API publique Deezer (sans clé). Appelée uniquement depuis le serveur :
@@ -44,6 +45,11 @@ async function throttle() {
 }
 
 async function call<T>(path: string, params?: Record<string, string>): Promise<T | null> {
+  // Tests du moteur et simulation hors ligne : catalogue fictif, sans réseau (voir fake-deezer.ts).
+  if (process.env.QE_FAUX_DEEZER) {
+    const res = fakeDeezer(path, params) as T & { error?: unknown };
+    return res && typeof res === "object" && "error" in res && res.error ? null : res;
+  }
   const url = new URL(`https://api.deezer.com/${path}`);
   for (const [k, v] of Object.entries(params ?? {})) url.searchParams.set(k, v);
   for (let attempt = 0; attempt < 3; attempt++) {

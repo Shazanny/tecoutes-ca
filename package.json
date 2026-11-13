@@ -13,8 +13,10 @@
     "start": "node scripts/serve.mjs --prod",
     "partie": "npm run build && npm run start",
     "simulation": "node scripts/simulation.mjs",
+    "test:moteur": "tsx --conditions=react-server --test \"tests/**/*.test.ts\"",
     "normalize": "tsx scripts/normalize.ts",
     "test:import": "tsx scripts/test-import.ts",
+    "test": "tsx --test \"src/**/*.test.ts\"",
     "pare-feu": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/pare-feu.ps1",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit"
