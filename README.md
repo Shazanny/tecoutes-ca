@@ -308,8 +308,10 @@ apparaissent surlignés.
   et le serveur ne donne pas le lien de l'extrait audio : impossible de tricher avec la console.
 - **Seulement des morceaux avec paroles** : au tirage, un morceau sans paroles (instrumental, OST,
   titre trop rare pour LRCLIB) est écarté et remplacé par un autre de la même personne, comme un
-  morceau introuvable sur Deezer. Si LRCLIB ne répond plus en pleine partie, l'extrait passe
-  pendant le vote pour ce morceau (sans repartir de zéro à la révélation), et l'écran le signale.
+  morceau introuvable sur Deezer. Un morceau choisi à la main sans paroles est écarté aussi, et
+  l'écran le dit. Si LRCLIB ne répond pas (au tirage ou en pleine partie), les morceaux sont gardés :
+  l'extrait passe pendant le vote pour ceux-là (sans repartir de zéro à la révélation), et l'écran le
+  signale.
 - Les points, le chrono et les annonces ne changent pas.
 - Le code : `src/lib/lyrics.ts` (LRCLIB), `src/lib/lyrics-excerpt.ts` (choix des lignes et
   masquage, testé dans `lyrics-excerpt.test.ts`), `src/components/game/Lyrics.tsx` (affichage).
