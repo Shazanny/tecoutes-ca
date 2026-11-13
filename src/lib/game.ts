@@ -844,7 +844,9 @@ export async function previewFor(code: string, token: string | null) {
       if (await lyricsExcerpt(track)) return { trackId: track.id, url: null, startsAt: null, later: true };
     } else {
       const fresh = await getTrack(track.deezer_id);
-      // Le son part au moment de la révélation, en même temps sur tous les PC.
+      // Sans paroles, l'extrait passe depuis le début du vote : il continue, il ne repart pas de zéro.
+      if (!(await lyricsExcerpt(track))) return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.starts_at, later: false };
+      // Avec paroles, le son part au moment de la révélation, en même temps sur tous les PC.
       return { trackId: track.id, url: fresh?.preview ?? null, startsAt: track.revealed_at ?? Date.now(), later: false };
     }
   }

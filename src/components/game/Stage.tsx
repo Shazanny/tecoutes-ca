@@ -56,7 +56,9 @@ export function Stage({
 
   // Lien d'extrait demandé juste avant de jouer (les liens Deezer expirent). En mode difficile, on le
   // redemande à la révélation : pendant le vote, le serveur ne le donne pas s'il y a des paroles.
-  const audioStep = lyricsMode && revealedRound ? "reveal" : "vote";
+  // Sans paroles, l'extrait tourne déjà depuis le vote : on ne le redemande pas (il repartirait de zéro).
+  const noLyrics = typeof lyrics === "object" && lyrics.lines === null;
+  const audioStep = lyricsMode && revealedRound && !noLyrics ? "reveal" : "vote";
   useEffect(() => {
     if (!trackId || !shouldPlay) {
       stop();
