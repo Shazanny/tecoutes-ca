@@ -9,9 +9,10 @@ import { arcadeShadow, TONES } from "./ArcadeCallout";
 
 // Les titres de fin de partie, un par un, chacun avec sa mise en scène :
 // la loupe du Mystère ambulant, l'odeur et la pluie de 💩 des Goûts de chiotte, l'éclair, le livre qui s'ouvre…
+// En mode paroles et en mode pochette, les titres liés à l'écoute ont les leurs (karaoké, viseur, polaroïd…).
 
 /** Temps passé sur chaque titre (ms). */
-const DURATION: Partial<Record<TitleId, number>> = { mystere: 5600, chiotte: 5200, hater: 5000, livre: 4600 };
+const DURATION: Partial<Record<TitleId, number>> = { mystere: 5600, chiotte: 5200, hater: 5000, livre: 4600, trou: 5000, myope: 4800, pochette: 4800, parolier: 4800 };
 const DEFAULT_MS = 4400;
 
 type FxProps = { title: GameTitle; body: React.ReactNode };
@@ -577,6 +578,307 @@ function Hater({ title, body }: FxProps) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// Titres du mode paroles et du mode pochette.
+
+// 🎤 Roi du karaoké : les paroles se colorent mot après mot, comme sur l'écran d'un karaoké.
+const KARAOKE = [
+  ["Tu", "connais", "les", "paroles"],
+  ["par", "cœur", "et", "ça", "se", "voit"],
+];
+
+function Parolier({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  return (
+    <Card title={title}>
+      <Emoji animate={{ scale: 1, rotate: [0, -10, 10, -6, 0], y: [0, -6, 0] }} transition={{ duration: 1.2, repeat: Infinity, repeatDelay: 0.4 }}>
+        {title.emoji}
+      </Emoji>
+      <div aria-hidden className="mb-5 space-y-1 text-center font-arcade text-xl leading-tight">
+        {KARAOKE.map((line, l) => (
+          <p key={l}>
+            {line.map((w, i) => (
+              <motion.span
+                key={w}
+                className="mx-1 inline-block"
+                initial={{ color: "#52525b" }}
+                animate={{ color: tone.fill, scale: [1, 1.25, 1] }}
+                transition={{ delay: 0.5 + (l === 0 ? i : KARAOKE[0].length + i) * 0.22, duration: 0.3 }}
+              >
+                {w}
+              </motion.span>
+            ))}
+          </p>
+        ))}
+      </div>
+      {body}
+    </Card>
+  );
+}
+
+// 📜 Lecture rapide : des lignes de paroles traversent la carte à toute vitesse.
+const SPEED_LINES = [
+  "On roule la nuit, les vitres baissées…",
+  "le refrain que tout le monde connaît…",
+  "et la radio grésille un peu…",
+  "encore un dernier tour…",
+  "les lumières de la ville défilent…",
+  "demain on recommence…",
+  "mes potes chantent faux…",
+];
+
+function Lecture({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  return (
+    <Card title={title}>
+      <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
+        {seeded(SPEED_LINES.length, 11).map((r, k) => (
+          <motion.span
+            key={k}
+            className="absolute left-0 whitespace-nowrap font-mono text-base font-semibold"
+            style={{ top: `${6 + k * 13}%`, color: k % 2 ? tone.fill : "#a1a1aa" }}
+            initial={{ x: 640, opacity: 0 }}
+            animate={{ x: -720, opacity: [0, 1, 1, 0] }}
+            transition={{ duration: 1.1 + r * 0.5, delay: 0.1 + k * 0.1, ease: "linear", opacity: { duration: 1.1 + r * 0.5, delay: 0.1 + k * 0.1, times: [0, 0.08, 0.85, 1] } }}
+          >
+            {SPEED_LINES[k]}
+          </motion.span>
+        ))}
+      </div>
+      <Emoji animate={{ scale: [0, 1.4, 1], rotate: 0 }} transition={{ duration: 0.5, delay: 1.1 }}>
+        {title.emoji}
+      </Emoji>
+      <motion.div initial={{ opacity: 0, x: 80 }} animate={{ opacity: 1, x: 0 }} transition={{ type: "spring", stiffness: 500, damping: 28, delay: 1.2 }}>
+        {body}
+      </motion.div>
+    </Card>
+  );
+}
+
+// 🥣 Chanteur en yaourt : des bulles de paroles inventées, qui gigotent.
+const YAOURT = ["ouh yé lo bé", "chouba dou wiz", "lalala yeah", "mi mo mé maaa"];
+
+function Yaourt({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  return (
+    <Card title={title}>
+      <div aria-hidden className="relative mb-2 h-24">
+        {YAOURT.map((t, k) => (
+          <motion.span
+            key={t}
+            className="absolute whitespace-nowrap rounded-2xl border-2 border-black px-3 py-1 font-arcade text-sm text-black"
+            style={{ left: `${[2, 50, 14, 56][k]}%`, top: `${[0, 6, 54, 58][k]}%`, background: k % 2 ? tone.fill : "#fde68a" }}
+            initial={{ scale: 0, rotate: 0 }}
+            animate={{ scale: 1, rotate: [0, -8, 8, -5, 5, 0] }}
+            transition={{
+              scale: { type: "spring", stiffness: 500, damping: 14, delay: 0.3 + k * 0.35 },
+              rotate: { duration: 1.2, repeat: Infinity, delay: 0.3 + k * 0.35 },
+            }}
+          >
+            {t}
+          </motion.span>
+        ))}
+      </div>
+      <Emoji animate={{ scale: 1, rotate: [0, -25, 15, 0] }} transition={{ duration: 1.6, repeat: Infinity, repeatDelay: 0.5 }}>
+        {title.emoji}
+      </Emoji>
+      {body}
+    </Card>
+  );
+}
+
+// 🕳️ Trou de mémoire : les mots de la ligne tombent un par un dans un trou noir.
+const TROU = ["Et", "là", "le", "refrain…", "euh…"];
+
+function Trou({ title, body }: FxProps) {
+  return (
+    <Card title={title}>
+      <div aria-hidden className="relative mb-4 flex h-24 items-start justify-center gap-2 font-arcade text-xl">
+        {TROU.map((w, k) => (
+          <motion.span
+            key={w}
+            className="inline-block"
+            initial={{ y: 0, x: 0, opacity: 1, scale: 1, rotate: 0 }}
+            animate={{ y: [0, -6, 74], x: [0, 0, (2 - k) * 26], scale: [1, 1, 0.1], opacity: [1, 1, 0], rotate: [0, 0, (k - 2) * 40] }}
+            transition={{ duration: 0.9, delay: 0.7 + k * 0.32, ease: "easeIn" }}
+          >
+            {w}
+          </motion.span>
+        ))}
+        <motion.span
+          className="absolute bottom-1 left-1/2 h-6 w-32 -translate-x-1/2 rounded-[50%] bg-black shadow-[inset_0_4px_12px_rgba(255,255,255,0.18)]"
+          initial={{ scaleX: 0 }}
+          animate={{ scaleX: 1 }}
+          transition={{ duration: 0.4, delay: 0.3 }}
+        />
+        <motion.span
+          className="absolute bottom-0 left-1/2 -translate-x-1/2 font-arcade text-3xl text-muted"
+          initial={{ opacity: 0, y: 10 }}
+          animate={{ opacity: 1, y: -30 }}
+          transition={{ delay: 2.6, type: "spring", stiffness: 300 }}
+        >
+          ???
+        </motion.span>
+      </div>
+      <Emoji animate={{ scale: 1, rotate: 0 }} transition={{ delay: 2.9, type: "spring", stiffness: 300 }}>
+        {title.emoji}
+      </Emoji>
+      {body}
+    </Card>
+  );
+}
+
+// 👁️ Œil de lynx : une pochette floue devient nette sous un viseur, l'œil cligne.
+function Lynx({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  return (
+    <Card title={title}>
+      <div aria-hidden className="relative mx-auto mb-5 h-28 w-28">
+        <motion.div
+          className="absolute inset-0 rounded-xl"
+          style={{ background: `conic-gradient(from 30deg, ${tone.fill}, #f472b6, #22d3ee, #4ade80, ${tone.fill})` }}
+          initial={{ filter: "blur(16px)", scale: 0.9 }}
+          animate={{ filter: "blur(0px)", scale: 1 }}
+          transition={{ duration: 1.4, delay: 0.8, ease: "easeOut" }}
+        />
+        <motion.span
+          className="absolute inset-0 flex items-center justify-center text-6xl"
+          initial={{ scaleY: 0 }}
+          animate={{ scaleY: [0, 1, 0.1, 1] }}
+          transition={{ duration: 0.9, times: [0, 0.4, 0.55, 1], delay: 0.2 }}
+        >
+          {title.emoji}
+        </motion.span>
+        <motion.svg
+          viewBox="0 0 100 100"
+          className="absolute -inset-4"
+          initial={{ rotate: -90, scale: 1.6, opacity: 0 }}
+          animate={{ rotate: 0, scale: 1, opacity: 1 }}
+          transition={{ duration: 0.7, delay: 1.6, type: "spring", stiffness: 200 }}
+        >
+          <circle cx="50" cy="50" r="46" fill="none" stroke={tone.fill} strokeWidth="3" strokeDasharray="10 8" />
+          <path d="M50 0v16M50 84v16M0 50h16M84 50h16" stroke={tone.fill} strokeWidth="3" />
+        </motion.svg>
+      </div>
+      {body}
+    </Card>
+  );
+}
+
+// 📸 Coup d'œil : flash d'appareil photo, « CLIC ! », et la carte sort comme un polaroïd.
+function CoupDoeil({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  return (
+    <>
+      <motion.div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 z-40 bg-white"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: [0, 0.9, 0] }}
+        transition={{ duration: 0.5, delay: 0.5, times: [0, 0.15, 1] }}
+      />
+      <Card title={title} animate={{ scale: 1, opacity: 1, rotate: [-4, 3, 0] }} transition={{ duration: 0.8 }}>
+        <motion.span
+          aria-hidden
+          className="absolute right-5 top-5 -rotate-12 font-arcade text-2xl"
+          style={{ color: tone.fill, WebkitTextStroke: "1.5px #000" }}
+          initial={{ scale: 3, opacity: 0 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ delay: 0.6, type: "spring", stiffness: 600, damping: 15 }}
+        >
+          CLIC !
+        </motion.span>
+        <Emoji animate={{ scale: [0, 1.2, 1], rotate: 0 }} transition={{ duration: 0.6 }}>
+          {title.emoji}
+        </Emoji>
+        <motion.div
+          className="mx-auto max-w-sm rounded-md bg-white p-3 pb-8 shadow-xl"
+          initial={{ y: -30, rotate: -6, opacity: 0 }}
+          animate={{ y: 0, rotate: -2, opacity: 1 }}
+          transition={{ delay: 0.75, type: "spring", stiffness: 300, damping: 18 }}
+        >
+          <div className="rounded bg-surface px-3 py-4">{body}</div>
+        </motion.div>
+      </Card>
+    </>
+  );
+}
+
+// 👓 Myope : tout est flou… jusqu'à ce que les lunettes tombent sur la carte.
+function Myope({ title, body }: FxProps) {
+  return (
+    <Card title={title}>
+      <motion.div
+        initial={{ filter: "blur(7px)" }}
+        animate={{ filter: ["blur(7px)", "blur(4px)", "blur(8px)", "blur(0px)"] }}
+        transition={{ duration: 2.4, times: [0, 0.35, 0.68, 1], delay: 0.2 }}
+      >
+        <span aria-hidden className="mb-4 block h-[60px]" />
+        {body}
+      </motion.div>
+      <motion.span
+        aria-hidden
+        className="absolute left-1/2 top-8 -translate-x-1/2 text-6xl"
+        initial={{ y: -180, rotate: -30 }}
+        animate={{ y: [-180, 0, -16, 0], rotate: [-30, 12, -4, 0] }}
+        transition={{ delay: 1.7, duration: 0.8, times: [0, 0.55, 0.78, 1], ease: "easeOut" }}
+      >
+        {title.emoji}
+      </motion.span>
+    </Card>
+  );
+}
+
+// 🎁 Pochette surprise : le paquet tremble, un disque en jaillit en tournant, et des confettis.
+function Pochette({ title, body }: FxProps) {
+  const tone = TONES[title.tone];
+  const bits = useMemo(() => seeded(14, 5), []);
+  return (
+    <Card title={title}>
+      <div aria-hidden className="relative mx-auto mb-4 h-28 w-32">
+        <motion.span
+          className="absolute inset-x-0 bottom-0 flex justify-center text-6xl"
+          animate={{ rotate: [0, -10, 10, -10, 10, 0], y: [0, 0, 0, 0, 0, 6] }}
+          transition={{ duration: 0.9, delay: 0.3 }}
+        >
+          {title.emoji}
+        </motion.span>
+        <motion.span
+          className="absolute left-1/2 top-6 -ml-6 text-5xl"
+          initial={{ y: 40, opacity: 0, rotate: 0 }}
+          animate={{ y: -40, opacity: 1, rotate: 720 }}
+          transition={{ delay: 1.2, duration: 1.4, ease: "easeOut" }}
+        >
+          💿
+        </motion.span>
+        {bits.map((r, k) => {
+          const a = (k / bits.length) * Math.PI * 2;
+          return (
+            <motion.span
+              key={k}
+              className="absolute left-1/2 top-1/2 h-2 w-2 rounded-sm"
+              style={{ background: [tone.fill, "#facc15", "#22d3ee"][k % 3] }}
+              initial={{ x: 0, y: 0, opacity: 0 }}
+              animate={{ x: Math.cos(a) * (80 + r * 60), y: Math.sin(a) * (50 + r * 40) - 20, opacity: [0, 1, 0], rotate: 360 }}
+              transition={{ delay: 1.2, duration: 1.3, ease: "easeOut" }}
+            />
+          );
+        })}
+      </div>
+      {body}
+      <motion.p
+        className="mt-3 text-center text-xs font-semibold"
+        style={{ color: tone.fill }}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ delay: 2.4 }}
+      >
+        Surprise : c&apos;était la sienne.
+      </motion.p>
+    </Card>
+  );
+}
+
 const FX: Record<TitleId, (props: FxProps) => React.ReactNode> = {
   oreille: Oreille,
   eclair: Eclair,
@@ -588,4 +890,12 @@ const FX: Record<TitleId, (props: FxProps) => React.ReactNode> = {
   aveugle: Aveugle,
   fan: Fan,
   hater: Hater,
+  parolier: Parolier,
+  lecture: Lecture,
+  yaourt: Yaourt,
+  trou: Trou,
+  lynx: Lynx,
+  coupdoeil: CoupDoeil,
+  myope: Myope,
+  pochette: Pochette,
 };

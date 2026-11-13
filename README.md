@@ -484,6 +484,15 @@ Seul le PC qui lance le serveur est concerné.
   | 🙈 À côté de la plaque | Le plus de mauvaises réponses (au moins 3) |
   | 🥰 Bon public / 🧐 Critique impitoyable | Le plus de pouces donnés en l'air / vers le bas (au moins 3) |
 
+  **Selon le mode**, les titres liés à l'écoute changent de nom et d'animation (mêmes règles) :
+
+  | Classique | Paroles | Pochette floue |
+  | --- | --- | --- |
+  | 🎧 Oreille absolue | 🎤 Roi du karaoké (les paroles se colorent mot à mot) | 👁️ Œil de lynx (la pochette devient nette sous un viseur) |
+  | ⚡ L'éclair | 📜 Lecture rapide (des lignes de paroles défilent) | 📸 Coup d'œil (flash, « CLIC ! », polaroïd) |
+  | 🙈 À côté de la plaque | 🥣 Chanteur en yaourt (bulles de charabia) | 👓 Myope (flou jusqu'à ce que les lunettes tombent) |
+  | 🫠 Amnésique | 🕳️ Trou de mémoire (les mots tombent dans un trou) | 🎁 Pochette surprise (un disque jaillit du paquet) |
+
   Chaque titre a son animation : ondes sonores pour l'Oreille absolue, flash et éclair qui se
   dessine pour L'éclair, diamant et étincelles, odeur verte et pluie de 💩 pour les Goûts de chiotte,
   livre qui s'ouvre, carte floue qu'une **loupe** rend nette avant de zoomer pour le Mystère
