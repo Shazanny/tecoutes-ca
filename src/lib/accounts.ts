@@ -3,10 +3,10 @@ import { createHash, randomBytes, randomUUID, scrypt, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { GameError } from "./game";
 import { importFile, mergeTracks } from "./import";
-import { lockedFor, waitText, withFailure } from "./login-throttle";
 import { avatarUrl, builtinLibrary, builtinPersons, computeLibraryCount, libraryKeys } from "./persons";
 import { getStore, type AccountRow, type LibraryFileRow } from "./store";
 import { fold, trackKey } from "./text";
+import { lockedFor, waitText, withFailure } from "./login-throttle";
 import type { AccountView, ImportResult } from "./types";
 
 // Profils : prénom + mot de passe (pas d'e-mail), photo et bibliothèques importées en CSV.
