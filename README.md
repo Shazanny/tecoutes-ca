@@ -319,6 +319,11 @@ Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers 
 
 ## Sauvegarde et migration
 
+<img src="docs/readme/doc/sauvegarde.svg" width="100%" alt="npm run sauvegarde copie data/accounts dans sauvegardes/ avec la date, à recopier ensuite sur une clé USB ou dans le cloud.">
+
+<details>
+<summary><b>Tout le détail</b> : sauvegarde, vérifier Supabase, migrer les CSV vers les profils</summary>
+
 - **Sauvegarde** : `npm run sauvegarde` (ou `make sauvegarde`) copie `data/accounts/` (profils, mots de
   passe chiffrés, photos, musiques importées, statistiques) et `data/local-db/` (parties) dans
   `sauvegardes/AAAA-MM-JJ_HHhMM/`, qui n'est pas versionné. `-- --garder 10` ne garde que les 10 plus
@@ -334,6 +339,7 @@ Utile pour un déploiement en ligne. En réseau local, le stockage par fichiers 
   profil (il doit l'avoir protégé par un mot de passe). Le script ne supprime rien : vérifier dans
   le jeu, puis `git rm -r data/players/lenny && npm run normalize`. L'historique git garde les
   anciens CSV : le dépôt doit rester privé.
+</details>
 
 ## Déploiement sur Vercel (plus tard)
 
