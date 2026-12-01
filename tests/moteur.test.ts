@@ -326,5 +326,62 @@ describe("moteur de partie", () => {
     assert.equal(fresh.length, 6);
     for (const t of fresh) assert.ok(!heard.has(t.deezer_id), "un morceau déjà joué est revenu");
     for (const t of fresh) assert.ok(ownerOf.has(t.deezer_id));
+
+    // La première partie est dans l'historique de chaque joueur, avec ce qui a été révélé.
+    for (const p of Object.keys(PEOPLE)) {
+      const [last] = await game.myHistory(p);
+      assert.ok(last, `pas d'historique pour ${p}`);
+      assert.equal(last.code, code);
+      assert.equal(last.tracks.length, 6);
+      assert.equal(last.players.length, 3);
+      // Tout le monde a voté « ana » : seuls ses morceaux ont été trouvés, par tous.
+      for (const t of last.tracks) assert.deepEqual(t.foundBy.length ? [...t.foundBy].sort() : [], t.owners.includes("ana") ? ["ana", "bob", "cy"] : []);
+      assert.ok(last.players[0].points >= last.players[2].points);
+    }
+  });
+
+  test("un artiste exclu de mes parties n'est jamais tiré chez moi", async () => {
+    const { fakeCatalog } = await import("../src/lib/fake-deezer");
+    // Bob exclut l'artiste qui a le plus de titres dans sa bibliothèque.
+    const bobs = fakeCatalog().filter((t) => ownerOf.get(t.id) === "bob");
+    const counts = Map.groupBy(bobs, (t) => t.artist);
+    const [artist] = [...counts].sort((a, b) => b[1].length - a[1].length)[0];
+    const { getStore } = await import("../src/lib/store");
+    const now = new Date().toISOString();
+    await getStore().insertAccount({ id: "bob", name: "bob", password_hash: "x", session_hashes: [], avatar_type: null, avatar_version: null, library_count: null, created_at: now, updated_at: now });
+    await getStore().updateAccount("bob", { excluded_artists: [artist.toUpperCase()] }); // la casse ne compte pas
+    try {
+      const { code } = await newGame({ tracksPerPerson: 6 });
+      const drawn = (await roomTracks(code)).filter((t) => t.position !== null && t.drawn_for === "bob");
+      assert.ok(drawn.length > 0);
+      for (const t of drawn) assert.notEqual(t.artist, artist);
+    } finally {
+      await getStore().updateAccount("bob", { excluded_artists: [] });
+    }
+  });
+
+  test("filtre de style : un artiste connu hors style n'est plus cherché sur Deezer", async () => {
+    const deezer = await import("../src/lib/fake-deezer");
+    // Une partie « rock » d'abord : les styles des bibliothèques entrent dans le cache.
+    await newGame({ styles: ["rock"], tracksPerPerson: 6 });
+    deezer.fakeCalls.length = 0;
+    // Deuxième partie « rock » : Ana (pop) et Cy (électro) sont connus hors style, rien à redemander.
+    const { code } = await newGame({ styles: ["rock"], tracksPerPerson: 6 });
+    const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+    for (const t of drawn) assert.equal(ownerOf.get(t.deezer_id), "bob");
+    const albums = deezer.fakeCalls.filter((c) => c.startsWith("album/"));
+    assert.deepEqual(albums, [], `styles redemandés : ${albums.join(", ")}`);
+    // Seuls les morceaux de Bob (dans le style) sont revérifiés : pas de recherche chez Ana ni Cy.
+    assert.ok(deezer.fakeCalls.length <= 12, deezer.fakeCalls.join(", "));
+  });
+
+  test("analyse en avance dans le salon : l'hôte seulement, puis tout est connu", async () => {
+    const host = await game.createRoom({ presentPersons: Object.keys(PEOPLE), personId: "ana", pseudo: "Ana", settings: { styles: ["metal"] } });
+    const bob = await game.joinRoom(host.code, { personId: "bob" });
+    await assert.rejects(game.warmStyles(host.code, bob.token));
+    let r = await game.warmStyles(host.code, host.token);
+    for (let i = 0; i < 30 && !r.done; i++) r = await game.warmStyles(host.code, host.token);
+    assert.ok(r.done);
+    assert.equal(r.covered, r.artists);
   });
 });

@@ -5,7 +5,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { dataDir } from "../paths";
-import type { AccountRow, CacheRow, LibraryFileRow, PersonStats, PickRow, PlayerRow, RatingRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
+import type { AccountRow, CacheRow, GameRow, LibraryFileRow, PersonStats, PickRow, PlayerRow, RatingRow, RoomPatch, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
 /** `ratings` peut manquer dans un db.json d'une version précédente. */
 type Db = { rooms: RoomRow[]; players: PlayerRow[]; picks: PickRow[]; tracks: TrackRow[]; votes: VoteRow[]; ratings?: RatingRow[] };
@@ -19,6 +19,9 @@ const ACCOUNTS_DIR = dataDir("accounts");
 const ACCOUNTS_FILE = join(ACCOUNTS_DIR, "accounts.json");
 // Statistiques cumulées : avec les profils, elles survivent quand on vide data/local-db.
 const STATS_FILE = join(ACCOUNTS_DIR, "stats.json");
+const GAMES_FILE = join(ACCOUNTS_DIR, "games.json");
+/** Historique en fichier : les 500 dernières parties suffisent. */
+const MAX_GAMES = 500;
 const ID_RE = /^[a-z0-9-]{1,40}$/;
 
 /** Chemin d'un fichier propre à un profil. L'identifiant est vérifié : jamais de « ../ ». */
@@ -360,4 +363,18 @@ export const fileStore: Store = {
       for (const r of rows) all[r.person_id] = r;
       await writeJson(STATS_FILE, all);
     }),
+
+  saveGame: (row) =>
+    withLock(async () => {
+      const all = (await readJson<GameRow[]>(GAMES_FILE, [], "throw")).filter((g) => g.id !== row.id);
+      all.push(row);
+      await writeJson(GAMES_FILE, all.slice(-MAX_GAMES));
+    }),
+  listGames: async (personId, limit) => {
+    const all = await withLock(() => readJson<GameRow[]>(GAMES_FILE, [], "throw"));
+    return all
+      .filter((g) => g.persons.includes(personId))
+      .sort((a, b) => b.finished_at.localeCompare(a.finished_at))
+      .slice(0, limit);
+  },
 };

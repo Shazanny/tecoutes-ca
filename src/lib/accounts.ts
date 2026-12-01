@@ -229,6 +229,7 @@ export async function myAccount(token: string | null): Promise<AccountView> {
     })),
     tracks,
     excluded: account.excluded?.length ?? 0,
+    excludedArtists: account.excluded_artists ?? [],
   };
 }
 

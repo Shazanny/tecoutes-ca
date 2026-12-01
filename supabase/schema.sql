@@ -140,6 +140,8 @@ create table if not exists account_files (
 
 -- Titres de la bibliothèque d'origine retirés depuis le jeu (clés titre|artiste).
 alter table accounts add column if not exists excluded text[] not null default '{}';
+-- Artistes exclus de ses parties (page Bibliothèque) : leurs titres ne sont jamais tirés chez soi.
+alter table accounts add column if not exists excluded_artists text[] not null default '{}';
 
 create table if not exists account_avatars (
   account_id text primary key references accounts(id) on delete cascade,
@@ -191,6 +193,15 @@ create table if not exists person_stats (
   updated_at timestamptz not null default now()
 );
 
+-- Historique des parties terminées (onglet « Historique » du profil). Tout y est déjà révélé.
+create table if not exists games (
+  id text primary key,
+  finished_at timestamptz not null default now(),
+  persons text[] not null default '{}',
+  game jsonb not null default '{}'
+);
+create index if not exists games_persons_idx on games using gin (persons);
+
 create index if not exists players_room_idx on players(room_id);
 create index if not exists tracks_room_idx on tracks(room_id);
 create index if not exists votes_room_idx on votes(room_id);
@@ -211,6 +222,7 @@ alter table account_files enable row level security;
 alter table account_avatars enable row level security;
 alter table ratings enable row level security;
 alter table person_stats enable row level security;
+alter table games enable row level security;
 
 drop policy if exists "lecture publique des signaux" on room_signals;
 create policy "lecture publique des signaux" on room_signals for select to anon, authenticated using (true);

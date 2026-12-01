@@ -1,12 +1,12 @@
 /* eslint-disable @next/next/no-img-element -- pochettes Deezer, pas besoin d'optimisation */
 "use client";
 
-import { FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, Search, Sparkles, Trash2, UserRound, X } from "lucide-react";
+import { Ban, FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, Search, Sparkles, Trash2, Undo2, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountSession } from "@/lib/client";
 import { STYLES, stylesOfGenres, type StyleId } from "@/lib/styles";
-import { fold, trackKey } from "@/lib/text";
+import { artistCore, fold, trackKey } from "@/lib/text";
 import type { AccountView, LibraryDetail } from "@/lib/types";
 import { ErrorText, Panel } from "../ui";
 import { AddTracks } from "./AddTracks";
@@ -282,6 +282,23 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
       setRemoving(null);
     }
   };
+  // Artistes exclus de mes parties : ils restent ici, grisés, mais ne sont jamais tirés chez moi.
+  const excludedSet = useMemo(() => new Set(me.excludedArtists.map(artistCore)), [me.excludedArtists]);
+  const isExcluded = (name: string) => excludedSet.has(artistCore(name));
+  const [toggling, setToggling] = useState(false);
+  const setExcluded = async (name: string, excluded: boolean) => {
+    setError("");
+    setToggling(true);
+    try {
+      await api("/api/accounts/me/artists", { method: "PATCH", body: { artist: name, excluded }, account: true });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setToggling(false);
+    }
+  };
+
   const restore = async () => {
     setError("");
     try {
@@ -432,6 +449,52 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
         }}
       />
 
+      {artist !== null && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm">
+          <span>
+            <strong>{artist || "Artiste inconnu"}</strong> · {plural(artists.find(([n]) => n === artist)?.[1] ?? 0, "titre")}
+            {isExcluded(artist) && <span className="text-muted"> · exclu de tes parties</span>}
+          </span>
+          {isExcluded(artist) ? (
+            <button type="button" className="btn btn-ghost px-3 py-1.5" disabled={toggling} onClick={() => setExcluded(artist, false)}>
+              <Undo2 size={14} /> Remettre dans mes parties
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost px-3 py-1.5"
+              disabled={toggling}
+              onClick={() => setExcluded(artist, true)}
+              title="Ses titres restent dans ta bibliothèque, mais ne sont plus tirés chez toi"
+            >
+              <Ban size={14} /> Exclure de mes parties
+            </button>
+          )}
+        </div>
+      )}
+      {me.excludedArtists.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="text-xs text-muted">Exclus de tes parties :</span>
+          {me.excludedArtists.map((a) => (
+            <span key={a} className="flex items-center gap-1 rounded-full border border-line bg-surface-2 py-0.5 pl-3 pr-1 text-muted">
+              <button type="button" className="hover:text-text" onClick={() => setArtist(a)}>
+                {a}
+              </button>
+              <button
+                type="button"
+                className="rounded-full p-1 hover:bg-surface hover:text-text"
+                disabled={toggling}
+                onClick={() => setExcluded(a, false)}
+                aria-label={`Remettre ${a} dans mes parties`}
+                title="Remettre dans mes parties"
+              >
+                <X size={12} />
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+
       {/* Analyse : pochettes et styles de toute la bibliothèque */}
       <div className="space-y-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
@@ -491,6 +554,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
               row={r}
               detail={details[r.key]}
               styles={stylesByKey.get(r.key)}
+              excluded={isExcluded(r.artist)}
               removing={removing}
               onRemove={remove}
               onArtist={(a) => {
@@ -508,6 +572,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
               row={r}
               detail={details[r.key]}
               styles={stylesByKey.get(r.key)}
+              excluded={isExcluded(r.artist)}
               source={sourceName.get(r.source) ?? ""}
               removing={removing}
               onRemove={remove}
@@ -647,6 +712,8 @@ function CoverArt({ detail, size }: { detail?: LibraryDetail; size?: number }) {
 
 type ItemProps = {
   row: Row;
+  /** Artiste exclu de mes parties. */
+  excluded: boolean;
   detail?: LibraryDetail;
   styles?: Set<StyleId>;
   removing: string | null;
@@ -669,10 +736,10 @@ function RemoveButton({ row, removing, onRemove, className }: Pick<ItemProps, "r
   );
 }
 
-function GridCard({ row, detail, styles, removing, onRemove, onArtist }: ItemProps) {
+function GridCard({ row, detail, styles, excluded, removing, onRemove, onArtist }: ItemProps) {
   return (
     <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-2">
-      <div className="relative aspect-square bg-surface">
+      <div className={`relative aspect-square bg-surface ${excluded ? "opacity-40 grayscale" : ""}`}>
         <CoverArt detail={detail} />
         {detail && !detail.found && (
           <span className="absolute inset-x-2 bottom-2 rounded bg-black/70 px-2 py-1 text-center text-[11px] text-white">Introuvable sur Deezer</span>
@@ -692,14 +759,15 @@ function GridCard({ row, detail, styles, removing, onRemove, onArtist }: ItemPro
           {row.artist || "Artiste inconnu"}
         </button>
         <StyleTag detail={detail} styles={styles} />
+        {excluded && <span className="block text-[11px] text-muted">Hors de mes parties</span>}
       </div>
     </li>
   );
 }
 
-function ListRow({ row, detail, styles, source, removing, onRemove, onArtist }: ItemProps & { source: string }) {
+function ListRow({ row, detail, styles, excluded, source, removing, onRemove, onArtist }: ItemProps & { source: string }) {
   return (
-    <li className="group flex items-center gap-3 px-3 py-2 text-sm">
+    <li className={`group flex items-center gap-3 px-3 py-2 text-sm ${excluded ? "opacity-50" : ""}`}>
       <span className="h-11 w-11 shrink-0 overflow-hidden rounded-md bg-surface-2">
         <CoverArt detail={detail} size={44} />
       </span>
@@ -711,7 +779,13 @@ function ListRow({ row, detail, styles, source, removing, onRemove, onArtist }: 
         </button>
       </span>
       <span className="hidden w-40 shrink-0 md:block">
-        {detail && !detail.found ? <span className="text-xs text-muted">Introuvable sur Deezer</span> : <StyleTag detail={detail} styles={styles} />}
+        {excluded ? (
+          <span className="text-xs text-muted">Hors de mes parties</span>
+        ) : detail && !detail.found ? (
+          <span className="text-xs text-muted">Introuvable sur Deezer</span>
+        ) : (
+          <StyleTag detail={detail} styles={styles} />
+        )}
       </span>
       <span className="hidden w-36 shrink-0 truncate text-xs text-muted lg:block" title={source}>
         {source}

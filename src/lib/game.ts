@@ -15,9 +15,11 @@ import { genreFor } from "./genres";
 import { applyGame, type FinishedGame } from "./stats";
 import { computeTitles } from "./titles";
 import { cleanStyles, matchesStyles, stylesLabel } from "./styles";
-import { genresFor, knownGenres, resolveWithCache } from "./track-info";
+import { cacheRowsFor, genresFor, knownGenres, resolveWithCache } from "./track-info";
+import { warmLibraries } from "./style-warmup";
+import type { CacheRow } from "./store";
 import { artistCore, trackKey } from "./text";
-import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
+import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type HistoryGame, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
   constructor(
@@ -434,6 +436,16 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const people = contributors(room, picks, persons);
   // Bibliothèques chargées une fois par étape (exports d'origine + imports faits dans le jeu).
   const libraries = await getLibraries(room.present_persons);
+  // Artistes que chacun a exclus de ses parties (page Bibliothèque) : jamais tirés chez lui. Ils
+  // restent dans sa bibliothèque, il reste propriétaire de leurs titres tirés chez les autres.
+  const accounts = await Promise.all(room.present_persons.map((id) => s.getAccount(id)));
+  const drawLibs = new Map(
+    room.present_persons.map((id, i) => {
+      const off = new Set((accounts[i]?.excluded_artists ?? []).map(artistCore));
+      const lib = libraries.get(id) ?? [];
+      return [id, off.size ? lib.filter((t) => !off.has(artistCore(t.artist))) : lib] as const;
+    }),
+  );
   const keysByPerson = new Map([...libraries].map(([id, lib]) => [id, libraryKeys(lib)]));
   // Morceaux déjà joués dans les parties précédentes de ce salon : on les évite.
   const played = new Set(room.played ?? []);
@@ -524,13 +536,9 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   }
 
   // 2. Tirage dans les bibliothèques, une personne après l'autre.
-  const withLibrary = people.filter((p) => (libraries.get(p)?.length ?? 0) > 0);
-  /**
-   * Morceau d'un autre style. Ceux écartés grâce au cache ne coûtent rien : seuls ceux qu'il a fallu
-   * chercher sur Deezer comptent pour la limite.
-   */
-  const offStyle = (personId: string, free = false) => {
-    if (free) return;
+  const withLibrary = people.filter((p) => (drawLibs.get(p)?.length ?? 0) > 0);
+  /** Morceau d'un autre style qu'il a fallu chercher sur Deezer : compte pour la limite. */
+  const offStyle = (personId: string) => {
     styleMisses[personId] = (styleMisses[personId] ?? 0) + 1;
     if (styleMisses[personId] >= MAX_STYLE_MISSES && !prep.exhausted.includes(personId)) prep.exhausted.push(personId);
   };
@@ -548,25 +556,63 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     }
     return order;
   };
+  // Partie filtrée par style : ce que le cache sait déjà des bibliothèques présentes, lu une fois
+  // par étape, et ce qu'on en déduit par artiste (« 2 titres connus de Gojira, tous metal »). Le style
+  // d'un artiste ne dépend pas de qui l'écoute : tout le salon y contribue.
+  let cacheRows: Map<string, CacheRow> | null = null;
+  const artistFit = new Map<string, { fit: number; off: number }>();
+  const noteArtist = (artist: string, genres: readonly string[]) => {
+    const a = artistFit.get(artist) ?? { fit: 0, off: 0 };
+    if (matchesStyles(genres, styles)) a.fit++;
+    else a.off++;
+    artistFit.set(artist, a);
+  };
+  const styleKnowledge = async () => {
+    if (!cacheRows) {
+      const all = [...libraries.values()].flat();
+      cacheRows = await cacheRowsFor(all);
+      const seen = new Set<string>();
+      for (const t of all) {
+        const k = trackKey(t.title, t.artist);
+        if (seen.has(k)) continue; // même titre chez deux personnes : compté une fois
+        seen.add(k);
+        const g = knownGenres(t, cacheRows);
+        if (g) noteArtist(artistCore(t.artist), g);
+      }
+    }
+    return cacheRows;
+  };
+  /** Au moins 2 titres connus de cet artiste, aucun dans le style : on ne cherche pas les autres. */
+  const artistOffStyle = (artist: string) => {
+    const a = artistFit.get(artist);
+    return Boolean(a && a.fit === 0 && a.off >= 2);
+  };
+
   const tryNext = async (personId: string) => {
-    const lib = libraries.get(personId) ?? [];
+    const lib = drawLibs.get(personId) ?? [];
     const order = orderFor(personId, lib);
     const allowReplays = relaxed.includes(personId);
     let cursor = prep.cursor[personId] ?? 0;
     while (cursor < lib.length) {
       const cand = lib[order[cursor++]];
+      prep.cursor[personId] = cursor;
       const key = trackKey(cand.title, cand.artist);
       if (usedKeys.has(key)) continue;
       if (!allowReplays && (played.has(key) || (cand.deezerId && played.has(`dz:${cand.deezerId}`)))) continue;
-      prep.cursor[personId] = cursor;
+      const artist = artistCore(cand.artist);
       if (styles.length > 0) {
-        // Style déjà connu (bibliothèque parcourue, partie précédente) : pas besoin de Deezer pour l'écarter.
-        const known = await knownGenres(cand);
-        if (known && !matchesStyles(known, styles)) return offStyle(personId, true);
+        // Style connu (bibliothèque analysée, partie précédente) ou déduit de l'artiste : on écarte
+        // sans appeler Deezer, et on passe tout de suite au titre suivant.
+        const known = knownGenres(cand, await styleKnowledge());
+        if (known ? !matchesStyles(known, styles) : artistOffStyle(artist)) continue;
       }
       const dz = await resolveWithCache(cand);
       if (!dz || (!allowReplays && alreadyPlayed(key, dz.id))) return;
-      if (styles.length > 0 && !matchesStyles(await genresFor(cand, dz), styles)) return offStyle(personId);
+      if (styles.length > 0) {
+        const genres = await genresFor(cand, dz);
+        if (genres) noteArtist(artist, genres);
+        if (!matchesStyles(genres, styles)) return offStyle(personId);
+      }
       await insert(personId, dz, key, cand.isrc);
       return;
     }
@@ -875,11 +921,73 @@ function finishedGame(players: PlayerRow[], tracks: TrackRow[], votes: VoteRow[]
   };
 }
 
-/** Fin de partie : ajoute la partie aux statistiques de chaque joueur (une seule fois, voir advance). */
+/** La partie telle que la garde l'historique : joueurs classés, morceaux dans l'ordre, qui a trouvé quoi. */
+function historyOf(room: RoomRow, players: PlayerRow[], tracks: TrackRow[], votes: VoteRow[]): HistoryGame {
+  const revealed = tracks
+    .filter((t) => t.position !== null && (t.status === "revealed" || t.status === "scoreboard"))
+    .sort((a, b) => a.position! - b.position!);
+  const byId = new Map(revealed.map((t) => [t.id, t]));
+  const personOf = new Map(players.map((p) => [p.id, p.person_id]));
+  const counted = votes.filter((v) => byId.has(v.track_id) && v.points !== null);
+  const right = (v: VoteRow) => byId.get(v.track_id)!.owners.includes(v.voted_person);
+  const settings = settingsOf(room);
+  return {
+    id: randomUUID(),
+    code: room.code,
+    finishedAt: nowIso(),
+    mode: settings.mode,
+    styles: settings.styles,
+    players: players
+      .map((p) => {
+        const mine = counted.filter((v) => v.player_id === p.id);
+        return { personId: p.person_id, pseudo: p.pseudo, points: mine.reduce((n, v) => n + (v.points ?? 0), 0), correct: mine.filter(right).length };
+      })
+      .sort((a, b) => b.points - a.points),
+    tracks: revealed.map((t) => ({
+      title: t.title,
+      artist: t.artist,
+      album: t.album,
+      cover: t.cover,
+      drawnFor: t.drawn_for,
+      owners: t.owners,
+      genre: t.genre ?? null,
+      foundBy: [...new Set(counted.filter((v) => v.track_id === t.id && right(v)).map((v) => personOf.get(v.player_id)!).filter(Boolean))],
+    })),
+  };
+}
+
+/**
+ * Salon avec un filtre de style : le navigateur de l'hôte appelle ceci en boucle tant qu'il est dans
+ * le salon, pour chercher à l'avance le style des artistes des personnes présentes (gardé dans le
+ * cache). Le tirage, ensuite, écarte sans appeler Deezer. Rien n'est gardé en mémoire entre deux appels.
+ */
+export async function warmStyles(code: string, token: string | null) {
+  const room = await loadRoom(code);
+  const me = await auth(room, token);
+  requireHost(room, me);
+  // Pas de condition sur le réglage : l'hôte peut cocher un style juste avant que le salon soit à jour.
+  if (room.status !== "lobby") return { done: true, covered: 0, artists: 0 };
+  return warmLibraries(room.present_persons);
+}
+
+/** Les dernières parties de mon profil, pour l'onglet « Historique ». */
+export async function myHistory(personId: string): Promise<HistoryGame[]> {
+  return (await store().listGames(personId, 50)).map((g) => g.game);
+}
+
+/** Fin de partie : ajoute la partie aux statistiques de chaque joueur et à l'historique (une seule fois, voir advance). */
 async function recordStats(room: RoomRow) {
   try {
     const s = store();
     const [players, tracks, votes, ratings] = await Promise.all([s.listPlayers(room.id), s.listTracks(room.id), s.listVotes(room.id), s.listRatings(room.id)]);
+    try {
+      const history = historyOf(room, players, tracks, votes);
+      if (history.tracks.length > 0) {
+        await s.saveGame({ id: history.id, finished_at: history.finishedAt, persons: [...new Set(players.map((p) => p.person_id))], game: history });
+      }
+    } catch (e) {
+      console.error("Partie non ajoutée à l'historique :", e);
+    }
     const game = finishedGame(players, tracks, votes, ratings);
     if (game.tracks.length === 0 || game.players.length === 0) return;
     const previous = await s.getPersonStats(game.players.map((p) => p.personId));
