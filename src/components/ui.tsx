@@ -88,3 +88,38 @@ export function Logo() {
     </span>
   );
 }
+
+/** Une « fenêtre » : barre de titre (icône, titre, sous-titre, action à droite), puis le contenu. */
+export function Panel({
+  icon,
+  title,
+  hint,
+  action,
+  children,
+  className = "",
+  id,
+}: {
+  icon: React.ReactNode;
+  title: React.ReactNode;
+  hint?: React.ReactNode;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+  id?: string;
+}) {
+  return (
+    <section id={id} className={`scroll-mt-20 overflow-hidden rounded-xl border border-line bg-surface ${className}`}>
+      <header className="flex items-center gap-3 border-b border-line bg-surface-2/50 px-4 py-3 sm:px-5">
+        <span aria-hidden className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-accent-soft text-accent">
+          {icon}
+        </span>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold leading-tight">{title}</h2>
+          {hint && <p className="text-xs text-muted">{hint}</p>}
+        </div>
+        {action}
+      </header>
+      <div className="space-y-4 p-4 sm:p-5">{children}</div>
+    </section>
+  );
+}

@@ -5,12 +5,12 @@ import { motion } from "motion/react";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/client";
 import type { PersonStatsView } from "@/lib/types";
-import { ErrorText } from "../ui";
+import { ErrorText, Panel } from "../ui";
 
 const seconds = (ms: number) => `${(ms / 1000).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} s`;
 
 /** Mes statistiques, cumulées partie après partie : chiffres clés, styles, titres gagnés. */
-export function StatsPanel() {
+export function StatsPanel({ className = "" }: { className?: string }) {
   const [stats, setStats] = useState<PersonStatsView | null | undefined>(undefined);
   const [error, setError] = useState("");
 
@@ -24,14 +24,7 @@ export function StatsPanel() {
   if (stats === undefined) return null;
 
   return (
-    <section className="card space-y-5">
-      <div className="flex items-start gap-3">
-        <BarChart3 size={20} className="mt-0.5 shrink-0 text-accent" />
-        <div>
-          <h2 className="text-lg font-semibold">Mes stats</h2>
-          <p className="text-sm text-muted">Mises à jour à la fin de chaque partie. Visibles seulement par toi.</p>
-        </div>
-      </div>
+    <Panel icon={<BarChart3 size={17} />} title="Mes stats" hint="Mises à jour à la fin de chaque partie. Visibles seulement par toi." className={className}>
 
       {!stats ? (
         <p className="rounded-lg bg-surface-2 px-3 py-6 text-center text-sm text-muted">
@@ -71,7 +64,7 @@ export function StatsPanel() {
           )}
         </>
       )}
-    </section>
+    </Panel>
   );
 }
 

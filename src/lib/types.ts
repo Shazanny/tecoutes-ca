@@ -1,5 +1,6 @@
 // Types partagés entre le serveur et le navigateur.
 import type { CalloutTone } from "./callouts";
+import type { StyleId } from "./styles";
 import type { GameTitle, TitleId } from "./titles";
 
 export type AudioMode = "all" | "host";
@@ -26,6 +27,8 @@ export type Settings = {
   autoAdvance: boolean;
   /** Classique (extrait audio), difficile (paroles) ou pochette floue. */
   mode: GameMode;
+  /** Styles de la partie (« que du rap », « rock et metal »…). Vide : tous les styles. */
+  styles: StyleId[];
 };
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   voteSeconds: 30,
   autoAdvance: true,
   mode: "audio",
+  styles: [],
 };
 
 export const VOTE_SECONDS_CHOICES = [15, 20, 30, 45, 0] as const;
@@ -99,6 +103,27 @@ export type AccountView = {
   tracks: { title: string; artist: string; source: string | null }[];
   /** Titres de la bibliothèque d'origine retirés depuis le jeu (on peut les remettre). */
   excluded: number;
+};
+
+/** Pochette, album et styles d'un titre de ma bibliothèque, trouvés sur Deezer (page Bibliothèque). */
+export type LibraryDetail = {
+  /** false : introuvable sur Deezer, il ne passera pas en partie. */
+  found: boolean;
+  cover: string | null;
+  album: string;
+  /** Styles Deezer de l'album ; null : pas encore cherchés. */
+  genres: string[] | null;
+};
+
+/** Une famille de styles proposée pour une partie, d'après les morceaux des personnes présentes. */
+export type StyleOption = {
+  id: StyleId;
+  /** Morceaux des personnes présentes dont on connaît déjà le style et qui sont de cette famille. */
+  tracks: number;
+  /** Part de ces morceaux parmi ceux dont on connaît le style (0 à 100). */
+  percent: number;
+  /** Nombre de personnes présentes qui en ont au moins un. */
+  persons: number;
 };
 
 /** Morceau Deezer proposé quand on ajoute un son par lien ou par recherche. */

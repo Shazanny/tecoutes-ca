@@ -108,6 +108,8 @@ create table if not exists deezer_cache (
   cover text,
   checked_at timestamptz not null default now()
 );
+-- Styles Deezer de l'album (page Bibliothèque, parties filtrées par style). null : pas encore cherchés.
+alter table deezer_cache add column if not exists genres text[];
 
 -- Profils créés depuis le jeu. Les CSV sont convertis à l'import : seuls les titres sont gardés.
 create table if not exists accounts (
