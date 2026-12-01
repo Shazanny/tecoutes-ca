@@ -18,7 +18,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { dataDir } from "../paths";
-import type { AccountRow, CacheRow, LibraryFileRow, PersonStats, PickRow, PlayerRow, RatingRow, RoomRow, Store, TrackRow, VoteRow } from "./types";
+import type { AccountRow, CacheRow, GameRow, LibraryFileRow, PersonStats, PickRow, PlayerRow, RatingRow, RoomRow, Store, TrackRow, VoteRow } from "./types";
 
 // Types minimaux de node:sqlite (les types de @types/node 20 ne le connaissent pas encore).
 type SqlValue = string | number | bigint | null | Uint8Array;
@@ -47,6 +47,8 @@ create table if not exists library_files (id text primary key, account_id text n
 create index if not exists library_account on library_files(account_id);
 create table if not exists avatars (account_id text primary key, bytes blob not null);
 create table if not exists person_stats (person_id text primary key, data text not null);
+create table if not exists games (id text primary key, finished_at text not null, persons text not null, data text not null);
+create index if not exists games_finished on games(finished_at);
 `;
 
 const now = () => new Date().toISOString();
@@ -334,6 +336,13 @@ export function createSqliteStore(file: string, sqlite: SqliteModule = loadSqlit
         for (const r of rows) q("insert into person_stats (person_id, data) values (?, ?) on conflict(person_id) do update set data = excluded.data").run(r.person_id, json(r));
       });
     },
+
+    async saveGame(row) {
+      q("insert or replace into games (id, finished_at, persons, data) values (?, ?, ?, ?)").run(row.id, row.finished_at, json(row.persons), json(row));
+    },
+    // persons est un tableau JSON : « "lenny" » entre guillemets ne peut pas toucher « lenny2 ».
+    listGames: async (personId, limit) =>
+      many<GameRow>("select data from games where persons like ? order by finished_at desc limit ?", `%${json(personId)}%`, limit),
   };
   return store;
 }

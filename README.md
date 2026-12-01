@@ -69,7 +69,8 @@ et chacun vote : *c'est dans la playlist de qui, ça ?*
 | 📊 **Stats d'écoute** | Parties, bonnes réponses, styles de tes morceaux (Deezer), titres gagnés |
 | 🙋 **Profils** | Photo, couleur de contour, phrase d'accroche, stats, rangés en fenêtres |
 | 💿 **Bibliothèque** | Page à part : pochettes, styles, filtres (style, artiste, provenance), ajout d'un son par lien ou d'un CSV |
-| 🎚️ **Styles de partie** | « Que du rap », « rock et metal »… d'après les styles des morceaux des joueurs |
+| 🎚️ **Styles de partie** | « Que du rap », « rock et metal »… d'après les styles des morceaux des joueurs, analysés en avance dans le salon |
+| 🕘 **Historique** | Les 50 dernières parties de chacun : podium, morceaux, chez qui, qui a trouvé, artistes les plus tirés chez soi |
 | 📶 **Réseau local** | Un PC serveur, `quiecoute.local` sur le wifi, aucun compte ni clé d'API |
 | ☁️ **En ligne** | Supabase en option (temps réel), pensé pour Vercel (serveur sans état) |
 | 🤖 **Partie de test** | `make simulation` : de fausses personnes et des bots qui votent, sans toucher aux vraies données |
@@ -366,10 +367,15 @@ analysés sur la page Bibliothèque, ou à défaut leurs morceaux passés en par
 - **Tirage** : un morceau d'un autre style est remplacé par un autre de la même personne, comme un
   morceau introuvable. Quelqu'un qui n'a aucun morceau du style joue seulement pour deviner, et
   c'est dit dans les notes. Un morceau choisi à la main hors style est écarté et signalé.
-- **Temps** : chercher le style coûte un appel à Deezer par morceau. Les styles sont gardés dans le
-  cache Deezer : la page Bibliothèque (« Tout analyser ») et les parties précédentes accélèrent les
-  suivantes. Au-delà de 150 morceaux hors style cherchés chez une personne, on arrête de chercher
-  chez elle.
+- **Temps** : chercher le style coûte des appels à Deezer. Pour que le tirage reste rapide :
+  - **analyse en avance dans le salon** : dès qu'un style est coché, le navigateur de l'hôte fait
+    chercher le style de 2 titres par artiste des personnes présentes, avec une barre de progression
+    (route `/api/rooms/[code]/warm`, `src/lib/style-warmup.ts`). On peut lancer sans attendre la fin ;
+  - **déduction par artiste** : un artiste dont 2 titres connus sont hors style n'est plus cherché au
+    tirage (le style d'un artiste vaut pour tout le salon) ;
+  - **cache** : styles gardés par titre et par album (plusieurs titres d'un album = un seul appel),
+    partagés avec la page Bibliothèque (« Tout analyser ») et les parties suivantes.
+  Au-delà de 150 morceaux hors style cherchés sur Deezer chez une personne, on arrête chez elle.
 - **Confidentialité** : les pourcentages proposés sont des totaux pour tout le salon, jamais qui a quoi.
 - Le code : `src/lib/styles.ts` (familles, testé dans `styles.test.ts`), `src/lib/track-info.ts`
   (cache des styles), `src/lib/style-options.ts` (styles proposés), tirage dans `src/lib/game.ts`
@@ -641,6 +647,16 @@ profil** en haut de l'accueil.
   `supabase/schema.sql` (colonne `deezer_cache.genres`).
   La bibliothèque n'est visible que par son propriétaire : les autres ne voient que le nombre de
   titres, pour ne pas pouvoir tricher.
+- **Exclure un artiste de ses parties** : choisir l'artiste sur la page Bibliothèque, puis
+  **Exclure de mes parties**. Ses titres restent dans la bibliothèque (grisés), mais ne sont plus
+  jamais tirés chez soi ; on reste propriétaire s'ils sortent chez quelqu'un d'autre. La liste des
+  exclus est en haut de la page, un clic les remet. Avec Supabase : relancer `supabase/schema.sql`
+  (colonne `accounts.excluded_artists`).
+- **Historique** (`/historique`, troisième onglet) : les 50 dernières parties terminées, avec le
+  podium, chaque morceau (chez qui il était, qui l'a trouvé), et en résumé les artistes tirés chez
+  soi le plus souvent. Les parties sont enregistrées à la fin (`data/accounts/games.json`, la table
+  `games` de SQLite ou de Supabase) ; celles d'avant la mise en place n'y sont pas. Avec Supabase :
+  relancer `supabase/schema.sql` (table `games`).
 - **Ajouter des musiques** : bouton en haut de la page Bibliothèque (ou lien depuis le profil), avec
   deux onglets : « Un titre ou un lien » et « Un fichier CSV ».
 - **Ajouter un ou deux sons** sans réexporter tout un CSV : coller un lien de morceau **Deezer,

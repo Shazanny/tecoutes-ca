@@ -20,6 +20,25 @@ export function cacheKeyFor(t: LibraryTrack): string {
   return `q:${trackKey(t.title, t.artist)}`;
 }
 
+/** Lignes du cache de toute une bibliothèque, en une seule lecture (clé : cacheKeyFor). */
+export async function cacheRowsFor(lib: LibraryTrack[]): Promise<Map<string, CacheRow>> {
+  return getStore().cacheGet([...new Set(lib.map(cacheKeyFor))]);
+}
+
+/**
+ * Styles d'un album, gardés dans le cache sous « album:<id> » : plusieurs titres likés du même
+ * album ne coûtent qu'un appel à Deezer. null : Deezer n'a pas répondu.
+ */
+async function albumGenresCached(albumId: number): Promise<string[] | null> {
+  const key = `album:${albumId}`;
+  const hit = (await getStore().cacheGet([key])).get(key);
+  if (hit?.genres) return hit.genres;
+  const genres = await albumGenres(albumId);
+  if (genres === null) return null;
+  await getStore().cachePut([{ key, deezer_id: null, title: "", artist: "", album: "", cover: null, genres, checked_at: nowIso() }]);
+  return genres;
+}
+
 async function cached(t: LibraryTrack): Promise<CacheRow | undefined> {
   const key = cacheKeyFor(t);
   return (await getStore().cacheGet([key])).get(key);
@@ -58,8 +77,9 @@ export async function resolveWithCache(t: LibraryTrack): Promise<DeezerTrack | n
 }
 
 /** Styles déjà connus d'un titre, sans appeler Deezer (undefined : pas encore cherchés). */
-export async function knownGenres(t: LibraryTrack): Promise<string[] | undefined> {
-  return (await cached(t))?.genres ?? undefined;
+export function knownGenres(t: LibraryTrack, rows: Map<string, CacheRow>): string[] | undefined {
+  const row = rows.get(cacheKeyFor(t));
+  return row && row.deezer_id !== null ? (row.genres ?? undefined) : undefined;
 }
 
 /**
@@ -74,7 +94,7 @@ export async function genresFor(t: LibraryTrack, track?: DeezerTrack | null): Pr
   if (!id) return null;
   const full = track?.albumId ? track : await getTrack(id);
   if (!full?.albumId) return null;
-  const genres = await albumGenres(full.albumId);
+  const genres = await albumGenresCached(full.albumId);
   if (genres === null) return null;
   await getStore().cachePut([hit && hit.deezer_id === full.id ? { ...hit, genres } : rowFor(key, t, full, genres)]);
   return genres;
@@ -110,7 +130,7 @@ export async function lookupDetails(list: LibraryTrack[]): Promise<Record<string
       const stale = !hit || (hit.deezer_id === null && Date.now() - Date.parse(hit.checked_at) >= CACHE_RETRY_MS);
       if (stale) {
         const track = await resolveLibraryTrack(t);
-        const genres = track?.albumId ? ((await albumGenres(track.albumId)) ?? undefined) : track ? undefined : [];
+        const genres = track?.albumId ? ((await albumGenresCached(track.albumId)) ?? undefined) : track ? undefined : [];
         hit = rowFor(key, t, track, genres);
         await getStore().cachePut([hit]);
       } else if (hit && hit.deezer_id !== null && !hit.genres) {

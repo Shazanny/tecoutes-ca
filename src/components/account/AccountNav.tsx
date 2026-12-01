@@ -1,11 +1,11 @@
 "use client";
 
-import { ArrowLeft, Library, UserRound } from "lucide-react";
+import { ArrowLeft, History, Library, UserRound } from "lucide-react";
 import Link from "next/link";
 import { Logo } from "../ui";
 
-/** En-tête commun des pages « Mon profil » et « Ma bibliothèque », avec les onglets pour passer de l'une à l'autre. */
-export function AccountNav({ current, signedIn }: { current: "profil" | "bibliotheque"; signedIn: boolean }) {
+/** En-tête commun des pages du compte (profil, bibliothèque, historique), avec les onglets pour passer de l'une à l'autre. */
+export function AccountNav({ current, signedIn }: { current: "profil" | "bibliotheque" | "historique"; signedIn: boolean }) {
   const tab = (href: string, id: typeof current, label: string, icon: React.ReactNode) => (
     <Link
       href={href}
@@ -27,6 +27,7 @@ export function AccountNav({ current, signedIn }: { current: "profil" | "bibliot
         <nav aria-label="Mon compte" className="order-last flex w-full justify-center rounded-lg border border-line bg-surface p-1 sm:order-none sm:w-auto">
           {tab("/profil", "profil", "Profil", <UserRound size={15} />)}
           {tab("/bibliotheque", "bibliotheque", "Bibliothèque", <Library size={15} />)}
+          {tab("/historique", "historique", "Historique", <History size={15} />)}
         </nav>
       )}
       <Link href="/" className="flex items-center gap-1 text-sm text-muted hover:text-text">

@@ -49,8 +49,12 @@ function raw(t: FakeTrack) {
   return { id: t.id, readable: true, title: t.title, title_short: t.title, isrc: t.isrc, preview: SILENCE, artist: { name: t.artist }, album: { id: t.id, title: t.album, cover_medium: c, cover_big: c } };
 }
 
+/** Chemins demandés au faux Deezer, dans l'ordre : les tests vérifient ce qui n'est plus redemandé. */
+export const fakeCalls: string[] = [];
+
 /** Même forme de réponse que https://api.deezer.com/<path>. */
 export function fakeDeezer(path: string, params?: Record<string, string>): unknown {
+  fakeCalls.push(path);
   const tracks = fakeCatalog();
   let m = path.match(/^track\/(\d+)$/);
   if (m) {

@@ -103,6 +103,8 @@ export type AccountView = {
   tracks: { title: string; artist: string; source: string | null }[];
   /** Titres de la bibliothèque d'origine retirés depuis le jeu (on peut les remettre). */
   excluded: number;
+  /** Artistes exclus de mes parties : ils restent dans ma bibliothèque, mais ne sont jamais tirés chez moi. */
+  excludedArtists: string[];
 };
 
 /** Pochette, album et styles d'un titre de ma bibliothèque, trouvés sur Deezer (page Bibliothèque). */
@@ -259,6 +261,19 @@ export type OpenRoom = {
   round: { index: number; total: number } | null;
   /** Personnes présentes sans joueur (ou dont le joueur est absent) : elles peuvent encore rejoindre, même partie lancée. */
   freePersons: string[];
+};
+
+/** Une partie terminée, gardée dans l'historique (tout y est déjà révélé). */
+export type HistoryGame = {
+  id: string;
+  code: string;
+  finishedAt: string;
+  mode: GameMode;
+  styles: StyleId[];
+  /** Joueurs, du premier au dernier. */
+  players: { personId: string; pseudo: string; points: number; correct: number }[];
+  /** Morceaux dans l'ordre de passage. `drawnFor` : la personne chez qui il a été tiré. `foundBy` : personnes qui ont trouvé. */
+  tracks: { title: string; artist: string; album: string; cover: string | null; drawnFor: string; owners: string[]; genre: string | null; foundBy: string[] }[];
 };
 
 /** Mes statistiques cumulées, sur la page de mon profil. */
