@@ -415,6 +415,11 @@ Seul le PC qui lance le serveur est concerné.
 <details>
 <summary><b>Tout le détail</b> : tirage, chrono, points, malus, annonces, son</summary>
 
+- **Tirage équilibré par artiste** : dans la bibliothèque de chacun, un artiste avec beaucoup de
+  titres likés ne rafle plus la mise. Sa chance grandit comme la racine de son nombre de titres
+  (142 titres d'un artiste sur 1 520 : 1 partie sur 7 au lieu de 2 sur 5), et on ne tire pas deux
+  fois le même artiste chez une personne tant qu'il en reste d'autres (`balancedOrder` dans
+  `src/lib/random.ts`).
 - **Nombre de morceaux** : l'hôte choisit le nombre de morceaux **par personne**. Tout le monde en a
   autant, même avec 1 500 titres d'un côté et 150 de l'autre. Quelqu'un qui n'a pas assez de
   morceaux trouvables sur Deezer joue avec ceux qu'il a, sans réduire les autres, et le salon

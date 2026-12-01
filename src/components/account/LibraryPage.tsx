@@ -1,7 +1,7 @@
 /* eslint-disable @next/next/no-img-element -- pochettes Deezer, pas besoin d'optimisation */
 "use client";
 
-import { FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, Search, Sparkles, Trash2, UserRound, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountSession } from "@/lib/client";
@@ -156,11 +156,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     return m;
   }, [me.files]);
 
-  const artists = useMemo(() => {
-    const count = new Map<string, number>();
-    for (const r of rows) count.set(r.artist, (count.get(r.artist) ?? 0) + 1);
-    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"));
-  }, [rows]);
+  const artists = useMemo(() => countArtists(rows), [rows]);
 
   const styleCounts = useMemo(() => {
     const c = new Map<StyleFilter, number>();
@@ -174,15 +170,30 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     return c;
   }, [rows, details, stylesByKey]);
 
+  // Titres dans le style et la provenance choisis : la liste d'artistes proposés en dépend
+  // (style Metal → seulement les artistes qui ont des titres metal).
+  const scoped = useMemo(
+    () =>
+      rows.filter((r) => {
+        if (source !== "all" && (source === "origin" ? r.source !== null : r.source !== source)) return false;
+        const d = details[r.key];
+        if (style === "missing" && !(d && !d.found)) return false;
+        if (style === "unknown" && !(!d || (d.found && !d.genres))) return false;
+        if (style && style !== "missing" && style !== "unknown" && !stylesByKey.get(r.key)?.has(style)) return false;
+        return true;
+      }),
+    [rows, details, stylesByKey, source, style],
+  );
+  const scopedArtists = useMemo(() => countArtists(scoped), [scoped]);
+
+  // Artistes qui correspondent à la recherche : proposés sous la barre, un clic filtre dessus.
+  const q = fold(query).trim();
+  const artistHits = useMemo(() => (q.length < 2 ? [] : scopedArtists.filter(([name]) => fold(name).includes(q)).slice(0, 8)), [q, scopedArtists]);
+
   const filtered = useMemo(() => {
-    const q = fold(query).trim();
-    const list = rows.filter((r) => {
-      if (source !== "all" && (source === "origin" ? r.source !== null : r.source !== source)) return false;
+    const list = scoped.filter((r) => {
       if (artist !== null && r.artist !== artist) return false;
       const d = details[r.key];
-      if (style === "missing" && !(d && !d.found)) return false;
-      if (style === "unknown" && !(!d || (d.found && !d.genres))) return false;
-      if (style && style !== "missing" && style !== "unknown" && !stylesByKey.get(r.key)?.has(style)) return false;
       if (q && !r.hay.includes(q) && !(d?.album && fold(d.album).includes(q))) return false;
       return true;
     });
@@ -191,7 +202,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     else if (sort === "title") list.sort((a, b) => byText(a.title, b.title) || byText(a.artist, b.artist));
     else if (sort === "artist") list.sort((a, b) => byText(a.artist, b.artist) || byText(a.title, b.title));
     return list;
-  }, [rows, details, stylesByKey, query, source, artist, style, sort]);
+  }, [scoped, details, q, artist, sort]);
 
   const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
   const known = rows.length - rows.filter((r) => needsLookup(details[r.key])).length;
@@ -291,6 +302,8 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
   };
   const pickStyle = (s: StyleFilter) => {
     setStyle((cur) => (cur === s ? null : s));
+    // L'artiste choisi n'a peut-être rien dans ce style : on repart de tous les artistes du style.
+    setArtist(null);
     setShown(PAGE);
   };
   const percent = rows.length ? Math.round((known / rows.length) * 100) : 100;
@@ -323,13 +336,13 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
         </div>
       }
     >
-      {/* Recherche, tri et filtres */}
-      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+      {/* Recherche (titre, artiste ou album), tri et provenance */}
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto_auto]">
         <label className="relative">
           <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input
-            className="input pl-9"
-            placeholder="Chercher un titre, un artiste ou un album"
+            className="input pl-9 pr-9"
+            placeholder="Un titre, un artiste, un album…"
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
@@ -337,34 +350,21 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
             }}
             aria-label="Chercher dans ma bibliothèque"
           />
+          {query && (
+            <button type="button" className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-text" onClick={() => setQuery("")} aria-label="Effacer la recherche">
+              <X size={15} />
+            </button>
+          )}
         </label>
-        <select className="input sm:w-48" value={sort} onChange={(e) => setSort(e.target.value as SortId)} aria-label="Trier">
+        <select className="input sm:w-44" value={sort} onChange={(e) => setSort(e.target.value as SortId)} aria-label="Trier">
           {SORTS.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>
           ))}
         </select>
-      </div>
-      <div className="grid gap-2 sm:grid-cols-2">
         <select
-          className="input"
-          value={artist ?? ""}
-          onChange={(e) => {
-            setArtist(e.target.value === "" ? null : e.target.value);
-            setShown(PAGE);
-          }}
-          aria-label="Filtrer par artiste"
-        >
-          <option value="">Tous les artistes</option>
-          {artists.map(([name, n]) => (
-            <option key={name} value={name}>
-              {name || "Artiste inconnu"} ({n})
-            </option>
-          ))}
-        </select>
-        <select
-          className="input"
+          className="input sm:w-52"
           value={source}
           onChange={(e) => {
             setSource(e.target.value);
@@ -381,6 +381,25 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
           ))}
         </select>
       </div>
+      {artistHits.length > 0 && artist === null && (
+        <div className="flex flex-wrap items-center gap-1.5 text-sm">
+          <span className="text-xs text-muted">Artistes :</span>
+          {artistHits.map(([name, n]) => (
+            <Chip
+              key={name}
+              on={false}
+              count={n}
+              onClick={() => {
+                setArtist(name);
+                setQuery("");
+                setShown(PAGE);
+              }}
+            >
+              <UserRound size={13} /> {name || "Artiste inconnu"}
+            </Chip>
+          ))}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer par style">
         <Chip on={style === null} onClick={() => pickStyle(null)}>
@@ -402,6 +421,16 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
           </Chip>
         )}
       </div>
+
+      <ArtistPicker
+        artists={scopedArtists}
+        value={artist}
+        styleLabel={style && style !== "missing" && style !== "unknown" ? STYLES.find((x) => x.id === style)?.label : undefined}
+        onChange={(a) => {
+          setArtist(a);
+          setShown(PAGE);
+        }}
+      />
 
       {/* Analyse : pochettes et styles de toute la bibliothèque */}
       <div className="space-y-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
@@ -500,6 +529,82 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
 }
 
 // ---------------------------------------------------------------------------
+
+/** Artistes d'une liste de titres, du plus présent au moins présent. */
+function countArtists(list: Row[]): [string, number][] {
+  const count = new Map<string, number>();
+  for (const r of list) count.set(r.artist, (count.get(r.artist) ?? 0) + 1);
+  return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"));
+}
+
+const ARTISTS_SHOWN = 18;
+
+/**
+ * Choix d'un artiste parmi ceux du style et de la provenance choisis, avec sa propre recherche :
+ * les plus présents d'abord, « Voir plus » pour les autres.
+ */
+function ArtistPicker({
+  artists,
+  value,
+  styleLabel,
+  onChange,
+}: {
+  artists: [string, number][];
+  value: string | null;
+  styleLabel?: string;
+  onChange: (artist: string | null) => void;
+}) {
+  const [find, setFind] = useState("");
+  const [limit, setLimit] = useState(ARTISTS_SHOWN);
+  const f = fold(find).trim();
+  const list = f ? artists.filter(([name]) => fold(name).includes(f)) : artists;
+  // L'artiste choisi reste visible même s'il n'est pas dans les premiers.
+  const head = list.slice(0, limit);
+  const shown = value !== null && !head.some(([n]) => n === value) ? [...head, ...artists.filter(([n]) => n === value)] : head;
+
+  return (
+    <div className="space-y-2 rounded-lg border border-line bg-surface-2/50 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold">
+          Artistes{styleLabel ? ` · ${styleLabel}` : ""} <span className="font-normal text-muted">({artists.length.toLocaleString("fr-FR")})</span>
+        </p>
+        <label className="relative w-full sm:w-56">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            className="input py-1.5 pl-8 text-sm"
+            placeholder="Chercher un artiste"
+            value={find}
+            onChange={(e) => {
+              setFind(e.target.value);
+              setLimit(ARTISTS_SHOWN);
+            }}
+            aria-label="Chercher un artiste"
+          />
+        </label>
+      </div>
+      {list.length === 0 ? (
+        <p className="text-xs text-muted">Aucun artiste ne correspond.</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer par artiste">
+          <Chip on={value === null} onClick={() => onChange(null)}>
+            Tous
+          </Chip>
+          {shown.map(([name, n]) => (
+            <Chip key={name} on={value === name} count={n} onClick={() => onChange(value === name ? null : name)}>
+              {name || "Artiste inconnu"}
+              {value === name && <X size={13} />}
+            </Chip>
+          ))}
+          {list.length > limit && (
+            <button type="button" className="px-2 text-sm text-muted hover:text-text" onClick={() => setLimit((n) => n + ARTISTS_SHOWN * 2)}>
+              Voir plus ({(list.length - limit).toLocaleString("fr-FR")})
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function Chip({ on, onClick, count, muted = false, children }: { on: boolean; onClick: () => void; count?: number; muted?: boolean; children: React.ReactNode }) {
   return (

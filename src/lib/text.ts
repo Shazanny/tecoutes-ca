@@ -69,7 +69,8 @@ export function primaryArtist(artist: string): string {
   return (first || protectedName).trim().replaceAll(KEEP, "/");
 }
 
-function artistCore(artist: string): string {
+/** Artiste principal normalisé (« The Weeknd feat. X » → « weeknd ») : sert à regrouper les titres d'un artiste. */
+export function artistCore(artist: string): string {
   return fold(primaryArtist(artist)).replace(/^the /, "");
 }
 
