@@ -1,6 +1,6 @@
 import type { LibraryTrack } from "../import";
 import type { TitleId } from "../titles";
-import type { RoomStatus, Settings, TrackStatus } from "../types";
+import type { HistoryGame, RoomStatus, Settings, TrackStatus } from "../types";
 
 export type PrepState = {
   target: number;
@@ -140,6 +140,15 @@ export type PersonStats = {
   updated_at: string;
 };
 
+/** Partie terminée, dans l'historique (data/accounts/games.json, ou la table games). */
+export type GameRow = {
+  id: string;
+  finished_at: string;
+  /** Personnes qui ont joué : sert à retrouver « mes parties ». */
+  persons: string[];
+  game: HistoryGame;
+};
+
 export type CacheRow = {
   key: string;
   deezer_id: number | null;
@@ -182,6 +191,8 @@ export type AccountRow = {
   library_base?: number | null;
   /** Titres de la bibliothèque d'origine retirés depuis le jeu (clés titre|artiste). */
   excluded?: string[];
+  /** Artistes exclus de mes parties (noms tels qu'affichés) : leurs titres ne sont jamais tirés chez moi. */
+  excluded_artists?: string[];
   created_at: string;
   updated_at: string;
 };
@@ -278,4 +289,9 @@ export interface Store {
   /** Statistiques de ces personnes (absentes de la liste si elles n'ont encore fini aucune partie). */
   getPersonStats(personIds: string[]): Promise<PersonStats[]>;
   savePersonStats(rows: PersonStats[]): Promise<void>;
+
+  /** Ajoute une partie terminée à l'historique. */
+  saveGame(row: GameRow): Promise<void>;
+  /** Les dernières parties où cette personne a joué, de la plus récente à la plus ancienne. */
+  listGames(personId: string, limit: number): Promise<GameRow[]>;
 }

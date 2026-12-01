@@ -10,11 +10,14 @@ export function SettingsForm({
   onChange,
   persons,
   disabled = false,
+  warmCode,
 }: {
   value: Settings;
   onChange: (s: Settings) => void;
   persons: string[];
   disabled?: boolean;
+  /** Code du salon chez l'hôte : analyse en avance des styles (voir StylePicker). */
+  warmCode?: string;
 }) {
   return (
     <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
@@ -39,7 +42,7 @@ export function SettingsForm({
           ))}
         </div>
       </div>
-      <StylePicker value={value.styles ?? []} onChange={(styles) => onChange({ ...value, styles })} persons={persons} disabled={disabled} />
+      <StylePicker value={value.styles ?? []} onChange={(styles) => onChange({ ...value, styles })} persons={persons} disabled={disabled} warmCode={warmCode} />
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm">Morceaux par personne</p>

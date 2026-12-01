@@ -213,6 +213,26 @@ for (const kind of ["fichiers", "sqlite"] as const) {
       assert.equal(await s().getAvatar(id), null);
     });
 
+    test("historique des parties : seulement les miennes, de la plus récente à la plus ancienne", async () => {
+      const me = uid("histo");
+      const other = uid("autre");
+      const game = (id: string, ms: number, persons: string[]) => ({
+        id,
+        finished_at: iso(ms),
+        persons,
+        game: { id, code: "ABCD", finishedAt: iso(ms), mode: "audio" as const, styles: [], players: [], tracks: [] },
+      });
+      await s().saveGame(game(uid("g"), 1000, [me, other]));
+      await s().saveGame(game(uid("g"), 3000, [me]));
+      await s().saveGame(game(uid("g"), 2000, [other]));
+      // Un identifiant qui en contient un autre ne doit pas remonter ses parties.
+      await s().saveGame(game(uid("g"), 4000, [`${me}x`]));
+      const mine = await s().listGames(me, 10);
+      assert.deepEqual(mine.map((g) => g.finished_at), [iso(3000), iso(1000)]);
+      assert.equal((await s().listGames(me, 1)).length, 1);
+      assert.equal(mine[0].game.code, "ABCD");
+    });
+
     test("statistiques par personne", async () => {
       const id = uid("pers");
       assert.deepEqual(await s().getPersonStats([id]), []);

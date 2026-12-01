@@ -7,7 +7,7 @@ import { splitYoutubeTitle, type LibraryTrack } from "./import";
 import { parseMusicLink } from "./music-links";
 import { builtinLibrary, computeLibraryCount, libraryKeys } from "./persons";
 import { getStore, type LibraryFileRow } from "./store";
-import { trackKey } from "./text";
+import { artistCore, trackKey } from "./text";
 import type { TrackCandidate } from "./types";
 
 // Gestion de sa bibliothèque titre par titre, sans réexporter un CSV complet :
@@ -204,6 +204,26 @@ export async function removeTrack(token: string | null, body: { title?: unknown;
     await store.updateAccount(account.id, { excluded: [...excluded] });
   }
   await refreshCount(account.id);
+}
+
+const MAX_EXCLUDED_ARTISTS = 200;
+
+/**
+ * Exclut un artiste de mes parties, ou l'y remet : `{ artist, excluded }`. Ses titres restent dans
+ * ma bibliothèque (et je reste propriétaire s'ils sont tirés chez quelqu'un d'autre).
+ */
+export async function setArtistExcluded(token: string | null, body: { artist?: unknown; excluded?: unknown }): Promise<{ excludedArtists: string[] }> {
+  const account = await authAccount(token);
+  const artist = typeof body.artist === "string" ? body.artist.trim().slice(0, 200) : "";
+  if (!artist) throw new GameError(400, "Artiste introuvable.");
+  const key = artistCore(artist);
+  // Relu juste avant d'écrire, pour ne pas effacer un changement fait entre-temps.
+  const current = (await getStore().getAccount(account.id))?.excluded_artists ?? [];
+  const rest = current.filter((a) => artistCore(a) !== key);
+  const next = body.excluded === false ? rest : [...rest, artist];
+  if (next.length > MAX_EXCLUDED_ARTISTS) throw new GameError(400, `${MAX_EXCLUDED_ARTISTS} artistes exclus maximum.`);
+  await getStore().updateAccount(account.id, { excluded_artists: next });
+  return { excludedArtists: next };
 }
 
 /** Remet tous les titres d'origine retirés. */

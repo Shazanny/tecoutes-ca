@@ -2,7 +2,7 @@
 // SUPABASE_SERVICE_ROLE_KEY sont définis. La clé service_role reste côté serveur.
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { AccountRow, CacheRow, LibraryFileRow, PersonStats, RatingRow, RoomPatch, Store } from "./types";
+import type { AccountRow, CacheRow, GameRow, LibraryFileRow, PersonStats, RatingRow, RoomPatch, Store } from "./types";
 
 let client: SupabaseClient | null = null;
 
@@ -265,5 +265,12 @@ export const supabaseStore: Store = {
   async savePersonStats(rows) {
     if (rows.length === 0) return;
     check(await db().from("person_stats").upsert(rows.map((r) => ({ person_id: r.person_id, data: r, updated_at: r.updated_at }))));
+  },
+
+  async saveGame(row) {
+    check(await db().from("games").upsert({ id: row.id, finished_at: row.finished_at, persons: row.persons, game: row.game }));
+  },
+  async listGames(personId, limit) {
+    return many(await db().from("games").select("*").contains("persons", [personId]).order("finished_at", { ascending: false }).limit(limit)) as GameRow[];
   },
 };
