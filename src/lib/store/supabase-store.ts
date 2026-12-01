@@ -182,7 +182,18 @@ export const supabaseStore: Store = {
     return out;
   },
   async cachePut(rows) {
-    if (rows.length) check(await db().from("deezer_cache").upsert(rows));
+    // Les lignes sans styles (tirage d'une partie) n'envoient pas la colonne : elles n'effacent pas
+    // ceux déjà trouvés, et marchent même si la colonne genres n'a pas encore été ajoutée.
+    const withGenres = rows.filter((r) => r.genres !== undefined);
+    const without = rows
+      .filter((r) => r.genres === undefined)
+      .map((r) => {
+        const copy = { ...r };
+        delete copy.genres;
+        return copy;
+      });
+    if (withGenres.length) check(await db().from("deezer_cache").upsert(withGenres));
+    if (without.length) check(await db().from("deezer_cache").upsert(without));
   },
 
   async listAccounts() {

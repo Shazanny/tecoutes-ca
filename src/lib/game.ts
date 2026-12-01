@@ -1,20 +1,22 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
-import { getTrack, resolveLibraryTrack, searchTracks, type DeezerTrack } from "./deezer";
+import { getTrack, searchTracks, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
 import { COVER_SIZES, coverKeys, coverStage, hasCover } from "./cover-blur";
 import { tinyCover } from "./cover-fetch";
 import { hasLyrics, lyricsExcerpt } from "./lyrics";
 import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
-import { seededOrder } from "./random";
+import { balancedOrder } from "./random";
 import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
 import { genreFor } from "./genres";
 import { applyGame, type FinishedGame } from "./stats";
 import { computeTitles } from "./titles";
-import { trackKey } from "./text";
+import { cleanStyles, matchesStyles, stylesLabel } from "./styles";
+import { genresFor, knownGenres, resolveWithCache } from "./track-info";
+import { artistCore, trackKey } from "./text";
 import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
@@ -72,6 +74,7 @@ function cleanSettings(input: Partial<Settings> | undefined, base: Settings = DE
       : base.voteSeconds,
     autoAdvance: typeof input?.autoAdvance === "boolean" ? input.autoAdvance : base.autoAdvance,
     mode: input?.mode === "lyrics" || input?.mode === "audio" || input?.mode === "cover" ? input.mode : base.mode,
+    styles: input?.styles !== undefined ? cleanStyles(input.styles) : base.styles,
   };
 }
 
@@ -380,40 +383,11 @@ export async function startGame(code: string, token: string | null) {
   if (!ok) throw new GameError(409, "La partie est déjà lancée.");
 }
 
-const CACHE_RETRY_MS = 7 * 24 * 3600_000;
-
-function cacheKeyFor(t: LibraryTrack): string {
-  if (t.deezerId) return `id:${t.deezerId}`;
-  if (t.isrc) return `isrc:${t.isrc}`;
-  return `q:${trackKey(t.title, t.artist)}`;
-}
-
-/** Correspondance Deezer avec cache. Vérifie toujours que l'extrait existe encore. */
-async function resolveWithCache(t: LibraryTrack): Promise<DeezerTrack | null> {
-  const key = cacheKeyFor(t);
-  const cached = (await store().cacheGet([key])).get(key);
-  if (cached) {
-    const fresh = Date.now() - Date.parse(cached.checked_at) < CACHE_RETRY_MS;
-    if (cached.deezer_id === null && fresh) return null;
-    if (cached.deezer_id !== null) {
-      const track = await getTrack(cached.deezer_id);
-      if (track) return track;
-    }
-  }
-  const track = await resolveLibraryTrack(t);
-  await store().cachePut([
-    {
-      key,
-      deezer_id: track?.id ?? null,
-      title: track?.title ?? t.title,
-      artist: track?.artist ?? t.artist,
-      album: track?.album ?? "",
-      cover: track?.cover ?? null,
-      checked_at: nowIso(),
-    },
-  ]);
-  return track;
-}
+/**
+ * Partie filtrée par style : au-delà de ce nombre de morceaux d'un autre style tirés chez quelqu'un,
+ * on arrête de chercher chez lui (une bibliothèque sans rap ne ferait pas appeler Deezer 3 000 fois).
+ */
+const MAX_STYLE_MISSES = 150;
 
 /** Toutes les personnes présentes qui possèdent ce morceau (bibliothèque ou choix manuels). */
 function findOwners(
@@ -475,6 +449,9 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   // même album non plus : une fois la pochette reconnue, la seconde serait donnée.
   const coverOnly = settingsOf(room).mode === "cover";
   const usedCovers = new Set(coverOnly ? tracks.flatMap(coverKeys) : []);
+  // Partie filtrée par style : le style vient de l'album sur Deezer, gardé dans le cache.
+  const styles = settingsOf(room).styles;
+  const styleMisses = (prep.styleMisses ??= {});
   const pickLabel = (dz: DeezerTrack, personId: string) => `${dz.title} (${persons.find((p) => p.id === personId)?.name ?? personId})`;
   const insert = async (personId: string, dz: DeezerTrack, key: string, isrc?: string, fromPick = false) => {
     if (usedIds.has(dz.id) || usedKeys.has(key)) return;
@@ -528,6 +505,13 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     const replays = shuffle(picks.filter((p) => alreadyPlayed(trackKey(p.title, p.artist), p.deezer_id)));
     for (const pick of [...fresh, ...replays]) {
       if ((found[pick.person_id] ?? 0) >= target) continue;
+      if (styles.length > 0) {
+        const genres = await genresFor({ title: pick.title, artist: pick.artist, deezerId: pick.deezer_id });
+        if (!matchesStyles(genres, styles)) {
+          (prep.offStylePicks ??= []).push(`${pick.title} (${persons.find((p) => p.id === pick.person_id)?.name ?? pick.person_id})`);
+          continue;
+        }
+      }
       await insert(
         pick.person_id,
         { id: pick.deezer_id, title: pick.title, artist: pick.artist, album: pick.album, cover: pick.cover, preview: "" },
@@ -541,11 +525,32 @@ export async function prepareStep(code: string, token: string | null): Promise<{
 
   // 2. Tirage dans les bibliothèques, une personne après l'autre.
   const withLibrary = people.filter((p) => (libraries.get(p)?.length ?? 0) > 0);
+  /**
+   * Morceau d'un autre style. Ceux écartés grâce au cache ne coûtent rien : seuls ceux qu'il a fallu
+   * chercher sur Deezer comptent pour la limite.
+   */
+  const offStyle = (personId: string, free = false) => {
+    if (free) return;
+    styleMisses[personId] = (styleMisses[personId] ?? 0) + 1;
+    if (styleMisses[personId] >= MAX_STYLE_MISSES && !prep.exhausted.includes(personId)) prep.exhausted.push(personId);
+  };
+  // Graine propre à cette partie : « Rejouer » donne un nouveau tirage. Ordre aléatoire mais
+  // reproductible (chaque étape de préparation retrouve le même tirage), équilibré par artiste.
+  const orders = new Map<string, number[]>();
+  const orderFor = (personId: string, lib: LibraryTrack[]) => {
+    let order = orders.get(personId);
+    if (!order) {
+      order = balancedOrder(
+        lib.map((t) => artistCore(t.artist)),
+        `${prep.seed ?? room.id}:${personId}`,
+      );
+      orders.set(personId, order);
+    }
+    return order;
+  };
   const tryNext = async (personId: string) => {
     const lib = libraries.get(personId) ?? [];
-    // Graine propre à cette partie : « Rejouer » donne un nouveau tirage.
-    // Ordre aléatoire mais reproductible : chaque étape de préparation retrouve le même tirage.
-    const order = seededOrder(lib.length, `${prep.seed ?? room.id}:${personId}`);
+    const order = orderFor(personId, lib);
     const allowReplays = relaxed.includes(personId);
     let cursor = prep.cursor[personId] ?? 0;
     while (cursor < lib.length) {
@@ -554,8 +559,15 @@ export async function prepareStep(code: string, token: string | null): Promise<{
       if (usedKeys.has(key)) continue;
       if (!allowReplays && (played.has(key) || (cand.deezerId && played.has(`dz:${cand.deezerId}`)))) continue;
       prep.cursor[personId] = cursor;
+      if (styles.length > 0) {
+        // Style déjà connu (bibliothèque parcourue, partie précédente) : pas besoin de Deezer pour l'écarter.
+        const known = await knownGenres(cand);
+        if (known && !matchesStyles(known, styles)) return offStyle(personId, true);
+      }
       const dz = await resolveWithCache(cand);
-      if (dz && (allowReplays || !alreadyPlayed(key, dz.id))) await insert(personId, dz, key, cand.isrc);
+      if (!dz || (!allowReplays && alreadyPlayed(key, dz.id))) return;
+      if (styles.length > 0 && !matchesStyles(await genresFor(cand, dz), styles)) return offStyle(personId);
+      await insert(personId, dz, key, cand.isrc);
       return;
     }
     if (!allowReplays && played.size > 0) {
@@ -586,11 +598,19 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const notes: string[] = [];
   const empty = people.filter((p) => !byPerson.get(p)?.length);
   if (empty.length) {
-    const what = lyricsOnly && !prep.lyricsDown ? "aucun morceau avec paroles" : "aucun morceau trouvable sur Deezer";
+    const what =
+      styles.length > 0
+        ? `aucun morceau ${stylesLabel(styles)} trouvé`
+        : lyricsOnly && !prep.lyricsDown
+          ? "aucun morceau avec paroles"
+          : "aucun morceau trouvable sur Deezer";
     notes.push(`${empty.map(nameOf).join(", ")} : ${what}, ${empty.length > 1 ? "ils jouent" : "joue"} seulement pour deviner.`);
   }
   if (prep.noLyricsPicks?.length) {
     notes.push(`Sans paroles, ${prep.noLyricsPicks.length > 1 ? "écartés" : "écarté"} du mode difficile : ${prep.noLyricsPicks.join(", ")}.`);
+  }
+  if (prep.offStylePicks?.length) {
+    notes.push(`Pas du style de la partie, ${prep.offStylePicks.length > 1 ? "écartés" : "écarté"} : ${prep.offStylePicks.join(", ")}.`);
   }
   if (prep.lyricsDown) {
     notes.push("Les paroles (LRCLIB) ne répondent pas : certains morceaux passeront avec le son pendant le vote.");
@@ -599,7 +619,12 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     notes.push(`Même pochette qu'un autre morceau de la partie, ${prep.sameCoverPicks.length > 1 ? "écartés" : "écarté"} : ${prep.sameCoverPicks.join(", ")}.`);
   }
   if (byPerson.size === 0) {
-    const why = lyricsOnly && !prep.lyricsDown ? "Aucun morceau avec paroles trouvé : essaie en mode classique." : "Aucun morceau trouvé sur Deezer.";
+    const why =
+      styles.length > 0
+        ? `Aucun morceau ${stylesLabel(styles)} trouvé chez les personnes présentes : ajoute un style ou joue sans filtre.`
+        : lyricsOnly && !prep.lyricsDown
+          ? "Aucun morceau avec paroles trouvé : essaie en mode classique."
+          : "Aucun morceau trouvé sur Deezer.";
     await s.transitionRoom(room.id, "preparing", { status: "lobby", prep: null, notes: [why] });
     return { done: true };
   }

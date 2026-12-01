@@ -1,9 +1,21 @@
 "use client";
 
 import { VOTE_SECONDS_CHOICES, type Settings } from "@/lib/types";
+import { StylePicker } from "./StylePicker";
 import { Stepper, Toggle } from "./ui";
 
-export function SettingsForm({ value, onChange, disabled = false }: { value: Settings; onChange: (s: Settings) => void; disabled?: boolean }) {
+/** `persons` : personnes présentes, pour classer les styles d'après leurs morceaux. */
+export function SettingsForm({
+  value,
+  onChange,
+  persons,
+  disabled = false,
+}: {
+  value: Settings;
+  onChange: (s: Settings) => void;
+  persons: string[];
+  disabled?: boolean;
+}) {
   return (
     <fieldset disabled={disabled} className="space-y-4 disabled:opacity-60">
       <div>
@@ -27,6 +39,7 @@ export function SettingsForm({ value, onChange, disabled = false }: { value: Set
           ))}
         </div>
       </div>
+      <StylePicker value={value.styles ?? []} onChange={(styles) => onChange({ ...value, styles })} persons={persons} disabled={disabled} />
       <div className="flex items-center justify-between gap-4">
         <div>
           <p className="text-sm">Morceaux par personne</p>

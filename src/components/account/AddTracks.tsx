@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Link2, Plus, Search } from "lucide-react";
+import { Check, Plus, Search } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { api } from "@/lib/client";
@@ -64,13 +64,8 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
   };
 
   return (
-    <div className="space-y-3 rounded-xl border border-line bg-surface-2 p-4">
-      <div>
-        <p className="flex items-center gap-2 font-semibold">
-          <Link2 size={16} className="text-accent" /> Ajouter un ou deux sons
-        </p>
-        <p className="text-xs text-muted">Colle un lien de morceau (Deezer, Spotify, YouTube, Apple Music) ou cherche un titre : pas besoin de réexporter tout un CSV.</p>
-      </div>
+    <div className="space-y-3">
+      <p className="text-sm text-muted">Colle un lien de morceau (Deezer, Spotify, YouTube, Apple Music) ou écris un titre et un artiste, puis ajoute le bon résultat.</p>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
@@ -97,7 +92,7 @@ export function AddTracks({ onChange }: { onChange: () => void }) {
       {note && <p className="text-sm text-good">{note}</p>}
       <AnimatePresence>
         {results && (
-          <motion.ul initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0 }} className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface">
+          <motion.ul initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0 }} className="divide-y divide-line overflow-hidden rounded-lg border border-line bg-surface-2">
             {results.length === 0 && <li className="p-3 text-sm text-muted">Rien trouvé sur Deezer. Essaie avec le titre et l&apos;artiste.</li>}
             {results.map((t) => {
               const done = added.has(t.deezerId) || Boolean(t.owned);

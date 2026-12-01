@@ -134,6 +134,35 @@ describe("moteur de partie", () => {
     }
   });
 
+  test("partie filtrée par style : seulement des morceaux de ce style, et c'est dit pour les autres", async () => {
+    const { fakeCatalog } = await import("../src/lib/fake-deezer");
+    // Un morceau pop choisi à la main par Bob : il n'est pas du style de la partie.
+    const pop = fakeCatalog().find((t) => t.genre === "Pop" && !ownerOf.has(t.id))!;
+    const { code, tokens } = await newGame({ styles: ["rock"], tracksPerPerson: 3 }, async (c, t) => {
+      await game.addPick(c, t.bob, pop.id);
+    });
+    const s = await game.getState(code, tokens.ana);
+    assert.equal(s.status, "playing");
+    assert.deepEqual(s.settings.styles, ["rock"]);
+    const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+    assert.equal(drawn.length, 3);
+    for (const t of drawn) assert.equal(ownerOf.get(t.deezer_id), "bob", `${t.title} n'est pas rock`);
+    assert.ok(s.notes.some((n) => n.includes("ana") && n.includes("cy") && n.includes("Rock")), s.notes.join(" | "));
+    assert.ok(s.notes.some((n) => n.includes("Pas du style") && n.includes(pop.title)), s.notes.join(" | "));
+  });
+
+  test("partie filtrée par style : aucun morceau du style, retour au salon avec une explication", async () => {
+    const { code, tokens } = await newGame({ styles: ["metal"] });
+    const s = await game.getState(code, tokens.ana);
+    assert.equal(s.status, "lobby");
+    assert.ok(s.notes.some((n) => n.includes("Metal")), s.notes.join(" | "));
+  });
+
+  test("styles inconnus ignorés dans les réglages", async () => {
+    const { code, tokens } = await newGame({ styles: ["rap", "n'importe quoi", "rap"] });
+    assert.deepEqual((await game.getState(code, tokens.ana)).settings.styles, ["rap"]);
+  });
+
   test("tirage : même nombre de morceaux pour chacun, jamais deux fois la même personne de suite", async () => {
     const { code, tokens } = await newGame();
     const s = await game.getState(code, tokens.ana);
