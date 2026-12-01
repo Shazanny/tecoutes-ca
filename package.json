@@ -28,7 +28,7 @@
     "@number-flow/react": "^0.6.2",
     "@supabase/supabase-js": "^2.119.2",
     "canvas-confetti": "^1.9.4",
-    "lucide-react": "^1.82.0",
+    "lucide-react": "^1.83.0",
     "motion": "^14.14.0",
     "multicast-dns": "^7.2.5",
     "next": "16.4.6",
