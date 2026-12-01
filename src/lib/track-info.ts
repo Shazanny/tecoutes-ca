@@ -1,8 +1,10 @@
 import "server-only";
+import { artistTags } from "./artist-styles";
 import { albumGenres, getTrack, resolveLibraryTrack, type DeezerTrack } from "./deezer";
 import type { LibraryTrack } from "./import";
 import { getStore, type CacheRow } from "./store";
 import { trackKey } from "./text";
+import { familiesFromTags, stylesOfGenres, type StyleId } from "./styles";
 import type { LibraryDetail } from "./types";
 
 // Correspondance Deezer d'un titre de bibliothèque (ID, pochette, album, styles), gardée dans le cache
@@ -98,6 +100,16 @@ export async function genresFor(t: LibraryTrack, track?: DeezerTrack | null): Pr
   if (genres === null) return null;
   await getStore().cachePut([hit && hit.deezer_id === full.id ? { ...hit, genres } : rowFor(key, t, full, genres)]);
   return genres;
+}
+
+/**
+ * Familles de styles d'un titre : celles de son artiste sur MusicBrainz, sinon le style Deezer de son
+ * album. `track` : sa correspondance Deezer si on l'a déjà (un appel de moins).
+ */
+export async function trackStylesFor(t: LibraryTrack, track?: DeezerTrack | null): Promise<Set<StyleId>> {
+  const fromArtist = familiesFromTags(await artistTags(t.artist));
+  if (fromArtist.length > 0) return new Set(fromArtist);
+  return stylesOfGenres(await genresFor(t, track));
 }
 
 function detailOf(row: CacheRow | undefined): LibraryDetail | null {
