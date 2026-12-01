@@ -375,6 +375,26 @@ describe("moteur de partie", () => {
     assert.ok(deezer.fakeCalls.length <= 12, deezer.fakeCalls.join(", "));
   });
 
+  test("filtre de style : le style de l'artiste (MusicBrainz) l'emporte sur celui de l'album (Deezer)", async () => {
+    const { fakeCatalog } = await import("../src/lib/fake-deezer");
+    const { artistCore } = await import("../src/lib/text");
+    const { encodeTags } = await import("../src/lib/styles");
+    // Un artiste d'Ana : ses albums sont « Pop » chez Deezer, mais MusicBrainz le dit metal
+    // (comme Marilyn Manson et son album classé « Pop »).
+    const artist = fakeCatalog().find((t) => ownerOf.get(t.id) === "ana")!.artist;
+    await store.cachePut([
+      { key: `mb:${artistCore(artist)}`, deezer_id: null, title: "", artist, album: "", cover: null, genres: encodeTags([{ name: "industrial metal", count: 10 }]), checked_at: new Date().toISOString() },
+    ]);
+    try {
+      const { code } = await newGame({ styles: ["metal"], tracksPerPerson: 6 });
+      const drawn = (await roomTracks(code)).filter((t) => t.position !== null);
+      assert.ok(drawn.length > 0);
+      for (const t of drawn) assert.equal(t.artist, artist);
+    } finally {
+      await store.cachePut([{ key: `mb:${artistCore(artist)}`, deezer_id: null, title: "", artist, album: "", cover: null, genres: encodeTags([{ name: "pop", count: 3 }]), checked_at: new Date().toISOString() }]);
+    }
+  });
+
   test("analyse en avance dans le salon : l'hôte seulement, puis tout est connu", async () => {
     const host = await game.createRoom({ presentPersons: Object.keys(PEOPLE), personId: "ana", pseudo: "Ana", settings: { styles: ["metal"] } });
     const bob = await game.joinRoom(host.code, { personId: "bob" });

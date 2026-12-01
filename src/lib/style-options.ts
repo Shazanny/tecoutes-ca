@@ -1,7 +1,9 @@
 import "server-only";
 import { getLibraries, getPersons } from "./persons";
 import { getStore } from "./store";
-import { STYLES, stylesOfGenre, stylesOfGenres, type StyleId } from "./styles";
+import { cachedArtistTags } from "./artist-styles";
+import { STYLES, stylesOfGenre, trackStyles, type StyleId } from "./styles";
+import { artistCore, trackKey } from "./text";
 import { cachedDetails } from "./track-info";
 import type { StyleOption } from "./types";
 
@@ -23,10 +25,16 @@ export async function styleOptions(input: unknown): Promise<StyleOption[]> {
     for (const id of ids) {
       const mine = new Map<StyleId, number>();
       let counted = 0;
-      for (const d of Object.values(await cachedDetails(libraries.get(id) ?? []))) {
-        if (!d.found || !d.genres) continue;
+      const lib = libraries.get(id) ?? [];
+      // Style de chaque titre : son artiste sur MusicBrainz, sinon son album sur Deezer (déjà cherchés).
+      const [details, tags] = await Promise.all([cachedDetails(lib), cachedArtistTags(lib.map((t) => t.artist))]);
+      for (const t of lib) {
+        const d = details[trackKey(t.title, t.artist)];
+        if (d && !d.found) continue;
+        const families = trackStyles(tags.get(artistCore(t.artist)), d?.genres);
+        if (families.size === 0) continue;
         counted++;
-        for (const s of stylesOfGenres(d.genres)) mine.set(s, (mine.get(s) ?? 0) + 1);
+        for (const s of families) mine.set(s, (mine.get(s) ?? 0) + 1);
       }
       if (counted < FEW_KNOWN) {
         // Bibliothèque pas encore parcourue : les styles de ses morceaux passés en partie.

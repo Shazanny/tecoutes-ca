@@ -110,3 +110,13 @@ export function fakeLyrics(title: string, artist: string): string | null {
   return [...lines, `${t.title}, ${t.title}`, ...lines.slice(0, 4)].join("\n");
 }
 
+
+/**
+ * Faux MusicBrainz : les styles d'un artiste du catalogue fictif (son style, 3 votes). Un artiste
+ * inconnu n'a aucun style : le jeu se rabat alors sur le style de l'album, comme en vrai.
+ */
+export function fakeArtistTags(artist: string): { name: string; count: number }[] {
+  fakeCalls.push(`musicbrainz:${artist}`);
+  const t = fakeCatalog().find((x) => fold(x.artist) === fold(artist));
+  return t ? [{ name: t.genre.toLowerCase(), count: 3 }] : [];
+}

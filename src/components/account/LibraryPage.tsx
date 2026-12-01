@@ -5,7 +5,7 @@ import { Ban, FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, 
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, type AccountSession } from "@/lib/client";
-import { STYLES, stylesOfGenres, type StyleId } from "@/lib/styles";
+import { STYLES, topTag, trackStyles, type ArtistTag, type StyleId } from "@/lib/styles";
 import { artistCore, fold, trackKey } from "@/lib/text";
 import type { AccountView, LibraryDetail } from "@/lib/types";
 import { ErrorText, Panel } from "../ui";
@@ -16,9 +16,11 @@ import { useMyAccount } from "./useMyAccount";
 const PAGE = 60;
 /** Titres envoyés au serveur par requête de pochettes (le même maximum que côté serveur). */
 const BATCH = 12;
+/** Artistes envoyés par requête de styles MusicBrainz (une requête par seconde côté serveur). */
+const ARTIST_BATCH = 3;
 
 type Track = AccountView["tracks"][number];
-type Row = Track & { key: string; index: number; hay: string };
+type Row = Track & { key: string; index: number; hay: string; core: string };
 type SortId = "added" | "recent" | "title" | "artist";
 type StyleFilter = StyleId | "unknown" | "missing" | null;
 
@@ -122,6 +124,8 @@ function AddPanel({ me, onChange, onClose }: { me: AccountView; onChange: () => 
 
 function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
   const [details, setDetails] = useState<Record<string, LibraryDetail>>({});
+  // Styles MusicBrainz des artistes déjà cherchés (clé : artistCore). Absent : pas encore cherché.
+  const [artistTags, setArtistTags] = useState<Record<string, ArtistTag[]>>({});
   const [query, setQuery] = useState("");
   const [style, setStyle] = useState<StyleFilter>(null);
   const [source, setSource] = useState("all");
@@ -135,20 +139,29 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
 
   // Ce que le serveur sait déjà (sans appeler Deezer) : tout de suite, pour toute la bibliothèque.
   useEffect(() => {
-    api<{ details: Record<string, LibraryDetail> }>("/api/accounts/me/tracks/details", { account: true })
-      .then((r) => setDetails((d) => ({ ...r.details, ...d })))
+    api<{ details: Record<string, LibraryDetail>; artistTags: Record<string, ArtistTag[]> }>("/api/accounts/me/tracks/details", { account: true })
+      .then((r) => {
+        setDetails((d) => ({ ...r.details, ...d }));
+        setArtistTags((a) => ({ ...r.artistTags, ...a }));
+      })
       .catch((e: Error) => setError(e.message));
   }, [me.tracks.length]);
 
   const rows = useMemo<Row[]>(
-    () => me.tracks.map((t, index) => ({ ...t, index, key: trackKey(t.title, t.artist), hay: fold(`${t.title} ${t.artist}`) })),
+    () => me.tracks.map((t, index) => ({ ...t, index, key: trackKey(t.title, t.artist), hay: fold(`${t.title} ${t.artist}`), core: artistCore(t.artist) })),
     [me.tracks],
   );
+  // Style d'un titre : celui de son artiste sur MusicBrainz, sinon celui de son album sur Deezer.
   const stylesByKey = useMemo(() => {
     const m = new Map<string, Set<StyleId>>();
-    for (const [k, d] of Object.entries(details)) if (d.genres) m.set(k, stylesOfGenres(d.genres));
+    for (const r of rows) {
+      const families = trackStyles(artistTags[r.core], details[r.key]?.genres);
+      if (families.size > 0) m.set(r.key, families);
+    }
     return m;
-  }, [details]);
+  }, [rows, details, artistTags]);
+  /** Ce qu'on affiche comme style : le plus voté sur MusicBrainz, sinon celui de l'album. */
+  const styleNameOf = (r: Row) => topTag(artistTags[r.core]) ?? details[r.key]?.genres?.[0] ?? null;
 
   const sourceName = useMemo(() => {
     const m = new Map<string | null, string>([[null, "Bibliothèque d'origine"]]);
@@ -163,9 +176,10 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     const bump = (k: StyleFilter) => c.set(k, (c.get(k) ?? 0) + 1);
     for (const r of rows) {
       const d = details[r.key];
+      const families = stylesByKey.get(r.key);
       if (d && !d.found) bump("missing");
-      else if (!d?.genres) bump("unknown");
-      else for (const s of stylesByKey.get(r.key) ?? []) bump(s);
+      else if (!families) bump("unknown");
+      else for (const s of families) bump(s);
     }
     return c;
   }, [rows, details, stylesByKey]);
@@ -178,7 +192,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
         if (source !== "all" && (source === "origin" ? r.source !== null : r.source !== source)) return false;
         const d = details[r.key];
         if (style === "missing" && !(d && !d.found)) return false;
-        if (style === "unknown" && !(!d || (d.found && !d.genres))) return false;
+        if (style === "unknown" && (stylesByKey.has(r.key) || (d && !d.found))) return false;
         if (style && style !== "missing" && style !== "unknown" && !stylesByKey.get(r.key)?.has(style)) return false;
         return true;
       }),
@@ -206,11 +220,16 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
 
   const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
   const known = rows.length - rows.filter((r) => needsLookup(details[r.key])).length;
+  const artistCount = useMemo(() => new Set(rows.map((r) => r.core)).size, [rows]);
+  const artistsKnown = useMemo(() => new Set(rows.filter((r) => artistTags[r.core]).map((r) => r.core)).size, [rows, artistTags]);
 
   // --- Recherche des pochettes et styles sur Deezer, par petits paquets -------------------------------
   // Les titres affichés passent en premier ; « Tout analyser » met le reste de la bibliothèque à la suite.
   const queue = useRef<Row[]>([]);
   const asked = useRef(new Set<string>());
+  // Styles des artistes sur MusicBrainz : une autre file, par paquets de 3 (MusicBrainz : une requête toutes les 1,5 s).
+  const artistQueue = useRef<Row[]>([]);
+  const askedArtists = useRef(new Set<string>());
   const running = useRef(false);
   const alive = useRef(true);
   useEffect(() => {
@@ -224,8 +243,25 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     if (running.current) return;
     running.current = true;
     try {
-      while (alive.current && queue.current.length > 0) {
+      while (alive.current && (queue.current.length > 0 || artistQueue.current.length > 0)) {
+        // Un paquet d'artistes, puis un paquet de titres : les deux avancent ensemble.
+        const artistsBatch = artistQueue.current.splice(0, ARTIST_BATCH);
+        if (artistsBatch.length > 0) {
+          try {
+            const r = await api<{ artistTags: Record<string, ArtistTag[]> }>("/api/accounts/me/artists/styles", {
+              body: { artists: artistsBatch.map((row) => row.artist) },
+              account: true,
+              timeoutMs: 60_000,
+            });
+            if (alive.current) setArtistTags((a) => ({ ...a, ...r.artistTags }));
+          } catch (e) {
+            if (alive.current) setError((e as Error).message);
+            for (const row of artistQueue.current) askedArtists.current.delete(row.core);
+            artistQueue.current = [];
+          }
+        }
         const batch = queue.current.splice(0, BATCH);
+        if (batch.length === 0) continue;
         try {
           const r = await api<{ details: Record<string, LibraryDetail> }>("/api/accounts/me/tracks/details", {
             body: { tracks: batch.map(({ title, artist }) => ({ title, artist })) },
@@ -245,25 +281,46 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     }
   }, []);
 
+  /** Un titre par artiste pas encore cherché sur MusicBrainz (ni en cours). */
+  const newArtists = useCallback(
+    (list: Row[]) => {
+      const out: Row[] = [];
+      for (const r of list) {
+        if (artistTags[r.core] || askedArtists.current.has(r.core)) continue;
+        askedArtists.current.add(r.core);
+        out.push(r);
+      }
+      return out;
+    },
+    [artistTags],
+  );
+
   useEffect(() => {
     const missing = visible.filter((r) => needsLookup(details[r.key]) && !asked.current.has(r.key));
-    if (missing.length === 0) return;
     for (const r of missing) asked.current.add(r.key);
+    const artistsToAsk = newArtists(visible);
+    if (missing.length === 0 && artistsToAsk.length === 0) return;
     queue.current = [...missing, ...queue.current];
+    artistQueue.current = [...artistsToAsk, ...artistQueue.current];
     void pump();
-  }, [visible, details, pump]);
+  }, [visible, details, pump, newArtists]);
 
   const scanAll = () => {
     const missing = rows.filter((r) => needsLookup(details[r.key]) && !asked.current.has(r.key));
     for (const r of missing) asked.current.add(r.key);
     queue.current.push(...missing);
+    // Artistes : ceux qui ont le plus de titres d'abord.
+    const order = new Map(artists.map(([name], i) => [name, i]));
+    artistQueue.current.push(...newArtists([...rows].sort((a, b) => (order.get(a.artist) ?? 0) - (order.get(b.artist) ?? 0))));
     setError("");
     setScanning(true);
     void pump();
   };
   const stopScan = () => {
     for (const r of queue.current) asked.current.delete(r.key);
+    for (const r of artistQueue.current) askedArtists.current.delete(r.core);
     queue.current = [];
+    artistQueue.current = [];
     setScanning(false);
   };
 
@@ -323,7 +380,8 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
     setArtist(null);
     setShown(PAGE);
   };
-  const percent = rows.length ? Math.round((known / rows.length) * 100) : 100;
+  const percent = rows.length ? Math.round(((known / rows.length + artistsKnown / Math.max(1, artistCount)) / 2) * 100) : 100;
+  const allKnown = known >= rows.length && artistsKnown >= artistCount;
 
   return (
     <Panel
@@ -500,10 +558,12 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="flex items-center gap-2">
             <Sparkles size={15} className="text-accent" />
-            Pochettes et styles connus pour <strong className="tabular-nums">{known.toLocaleString("fr-FR")}</strong> titres sur{" "}
-            {rows.length.toLocaleString("fr-FR")}
+            <span>
+              Pochettes : <strong className="tabular-nums">{known.toLocaleString("fr-FR")}</strong> titres sur {rows.length.toLocaleString("fr-FR")} ·
+              Styles : <strong className="tabular-nums">{artistsKnown.toLocaleString("fr-FR")}</strong> artistes sur {artistCount.toLocaleString("fr-FR")}
+            </span>
           </span>
-          {known < rows.length &&
+          {!allKnown &&
             (scanning ? (
               <button type="button" className="btn btn-ghost px-3 py-1.5" onClick={stopScan}>
                 <RefreshCw size={14} className="animate-spin" /> Arrêter
@@ -517,10 +577,12 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
         <div className="h-1.5 overflow-hidden rounded-full bg-surface" aria-hidden>
           <motion.div className="h-full rounded-full bg-accent" animate={{ width: `${percent}%` }} transition={{ type: "spring", stiffness: 80, damping: 20 }} />
         </div>
-        {known < rows.length && (
+        {!allKnown && (
           <p className="text-xs text-muted">
-            Les titres affichés sont cherchés sur Deezer au fur et à mesure. « Tout analyser » passe toute ta bibliothèque (laisse la page
-            ouverte) : les filtres par style deviennent complets, et les parties « que du rap » se préparent plus vite.
+            Les pochettes viennent de Deezer, les styles des artistes de MusicBrainz (votés par ses utilisateurs, plus fiables que les
+            styles d&apos;album de Deezer, qui servent seulement en secours). Les titres affichés sont cherchés au fur et à mesure ;
+            « Tout analyser » passe toute ta bibliothèque, environ un artiste par seconde (laisse la page ouverte) : les filtres par
+            style deviennent complets, et les parties « que du rap » se préparent plus vite.
           </p>
         )}
       </div>
@@ -554,6 +616,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
               row={r}
               detail={details[r.key]}
               styles={stylesByKey.get(r.key)}
+              styleName={styleNameOf(r)}
               excluded={isExcluded(r.artist)}
               removing={removing}
               onRemove={remove}
@@ -572,6 +635,7 @@ function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
               row={r}
               detail={details[r.key]}
               styles={stylesByKey.get(r.key)}
+              styleName={styleNameOf(r)}
               excluded={isExcluded(r.artist)}
               source={sourceName.get(r.source) ?? ""}
               removing={removing}
@@ -687,14 +751,17 @@ function Chip({ on, onClick, count, muted = false, children }: { on: boolean; on
   );
 }
 
-/** Premier style de l'album, avec l'emoji de sa famille. */
-function StyleTag({ detail, styles }: { detail?: LibraryDetail; styles?: Set<StyleId> }) {
-  if (!detail?.genres?.length) return null;
-  const family = STYLES.find((s) => styles?.has(s.id));
+/** Style du titre (le plus voté de son artiste, sinon celui de l'album), avec l'emoji de sa famille. */
+function StyleTag({ name, styles }: { name: string | null; styles?: Set<StyleId> }) {
+  if (!name) return null;
+  const families = STYLES.filter((s) => styles?.has(s.id));
   return (
-    <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted" title={detail.genres.join(", ")}>
-      {family && <span aria-hidden>{family.emoji}</span>}
-      <span className="truncate">{detail.genres[0]}</span>
+    <span
+      className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted"
+      title={families.length ? `${name} · ${families.map((f) => f.label).join(", ")}` : name}
+    >
+      {families[0] && <span aria-hidden>{families[0].emoji}</span>}
+      <span className="truncate">{name}</span>
     </span>
   );
 }
@@ -712,6 +779,8 @@ function CoverArt({ detail, size }: { detail?: LibraryDetail; size?: number }) {
 
 type ItemProps = {
   row: Row;
+  /** Style affiché (MusicBrainz, sinon l'album Deezer). */
+  styleName: string | null;
   /** Artiste exclu de mes parties. */
   excluded: boolean;
   detail?: LibraryDetail;
@@ -736,7 +805,7 @@ function RemoveButton({ row, removing, onRemove, className }: Pick<ItemProps, "r
   );
 }
 
-function GridCard({ row, detail, styles, excluded, removing, onRemove, onArtist }: ItemProps) {
+function GridCard({ row, detail, styles, styleName, excluded, removing, onRemove, onArtist }: ItemProps) {
   return (
     <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-2">
       <div className={`relative aspect-square bg-surface ${excluded ? "opacity-40 grayscale" : ""}`}>
@@ -758,14 +827,14 @@ function GridCard({ row, detail, styles, excluded, removing, onRemove, onArtist 
         <button type="button" className="block max-w-full truncate text-left text-xs text-muted hover:text-text hover:underline" onClick={() => onArtist(row.artist)} title={`Voir les titres de ${row.artist}`}>
           {row.artist || "Artiste inconnu"}
         </button>
-        <StyleTag detail={detail} styles={styles} />
+        <StyleTag name={styleName} styles={styles} />
         {excluded && <span className="block text-[11px] text-muted">Hors de mes parties</span>}
       </div>
     </li>
   );
 }
 
-function ListRow({ row, detail, styles, excluded, source, removing, onRemove, onArtist }: ItemProps & { source: string }) {
+function ListRow({ row, detail, styles, styleName, excluded, source, removing, onRemove, onArtist }: ItemProps & { source: string }) {
   return (
     <li className={`group flex items-center gap-3 px-3 py-2 text-sm ${excluded ? "opacity-50" : ""}`}>
       <span className="h-11 w-11 shrink-0 overflow-hidden rounded-md bg-surface-2">
@@ -784,7 +853,7 @@ function ListRow({ row, detail, styles, excluded, source, removing, onRemove, on
         ) : detail && !detail.found ? (
           <span className="text-xs text-muted">Introuvable sur Deezer</span>
         ) : (
-          <StyleTag detail={detail} styles={styles} />
+          <StyleTag name={styleName} styles={styles} />
         )}
       </span>
       <span className="hidden w-36 shrink-0 truncate text-xs text-muted lg:block" title={source}>

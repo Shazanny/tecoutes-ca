@@ -2,6 +2,7 @@
 // Sans dépendance serveur : testé dans stats.test.ts.
 
 import type { PersonStats } from "./store/types";
+import { styleOf, stylesOfGenre } from "./styles";
 import { TITLES, type GameTitle, type TitleId, type TitleInput } from "./titles";
 import type { PersonStatsView } from "./types";
 
@@ -80,8 +81,23 @@ export function applyGame(previous: PersonStats[], game: FinishedGame, titles: G
   return out;
 }
 
+/**
+ * Styles rangés par famille (« Rap/Hip Hop » de Deezer et « Rap / Hip-hop » de MusicBrainz ne font
+ * qu'un, les anciennes parties avec les nouvelles) ; un style hors famille garde son nom.
+ */
+function byFamily(rec: Record<string, number>): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const [name, n] of Object.entries(rec)) {
+    const [family] = stylesOfGenre(name);
+    const label = family ? styleOf(family).label : name;
+    out[label] = (out[label] ?? 0) + n;
+  }
+  return out;
+}
+
 /** Styles triés du plus fréquent au moins fréquent, avec leur part (en %). */
-function shares(rec: Record<string, number>, limit = 8): { name: string; count: number; percent: number }[] {
+function shares(raw: Record<string, number>, limit = 8): { name: string; count: number; percent: number }[] {
+  const rec = byFamily(raw);
   const total = Object.values(rec).reduce((a, b) => a + b, 0);
   return Object.entries(rec)
     .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))

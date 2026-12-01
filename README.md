@@ -361,15 +361,29 @@ analysés sur la page Bibliothèque, ou à défaut leurs morceaux passés en par
 <summary><b>Tout le détail</b> : familles de styles, morceaux écartés, temps de tirage</summary>
 
 - **Dix familles** (`src/lib/styles.ts`) : Rap / Hip-hop, R&B / Soul / Funk, Pop, Rock, Metal,
-  Électro / Dance, Chanson / Variété, Reggae / Afro / Latino, Jazz / Blues / Country, BO / jeux /
-  classique. Le style vient de l'album sur Deezer (« Rap/Hip Hop », « Variété française »…) et est
-  rangé dans sa famille par mots-clés ; un album « Pop Rock » compte pour les deux.
+  Électro / Dance, Chanson / Variété, Monde (reggae, afro, latino), Jazz / Blues / Country, BO /
+  jeux / classique.
+- **D'où viennent les styles** :
+  - **MusicBrainz d'abord** ([musicbrainz.org](https://musicbrainz.org), base musicale libre, sans
+    clé) : les styles d'un **artiste**, votés par ses utilisateurs. Marilyn Manson y est « industrial
+    rock » ×11, « industrial metal » ×10, « alternative metal » ×10 : Metal et Rock. Chaque style
+    vote pour sa famille avec ses voix ; on garde les familles qui ont plus de la moitié des voix de
+    la première, et pour un artiste bien renseigné, les styles à un seul vote ne comptent pas.
+    Une requête par artiste (toutes les 1,5 s au plus, MusicBrainz refuse sinon), gardée dans le
+    cache (`src/lib/artist-styles.ts`).
+  - **Deezer en secours**, quand MusicBrainz ne connaît pas l'artiste ou ne répond pas : le style de
+    l'**album**, choisi par la maison de disques. Moins fiable : chez Deezer, un album de Manson est
+    « Pop », Billie Eilish et Twenty One Pilots sont « Alternative ».
+  - **Rangement par mots-clés, le dernier mot décide**, comme en anglais : « indie pop » est de la
+    pop, « pop rap » du rap, « alternative metal » du metal. « Musique asiatique » (Deezer) va en Pop :
+    c'est surtout de la K-pop et de la J-pop.
 - **Tirage** : un morceau d'un autre style est remplacé par un autre de la même personne, comme un
   morceau introuvable. Quelqu'un qui n'a aucun morceau du style joue seulement pour deviner, et
   c'est dit dans les notes. Un morceau choisi à la main hors style est écarté et signalé.
-- **Temps** : chercher le style coûte des appels à Deezer. Pour que le tirage reste rapide :
+- **Temps** : chercher le style coûte des appels à MusicBrainz et Deezer. Pour que le tirage reste rapide :
   - **analyse en avance dans le salon** : dès qu'un style est coché, le navigateur de l'hôte fait
-    chercher le style de 2 titres par artiste des personnes présentes, avec une barre de progression
+    chercher le style de chaque artiste des personnes présentes sur MusicBrainz (et, pour ceux qu'il
+    ne connaît pas, de 2 de leurs titres sur Deezer), avec une barre de progression
     (route `/api/rooms/[code]/warm`, `src/lib/style-warmup.ts`). On peut lancer sans attendre la fin ;
   - **déduction par artiste** : un artiste dont 2 titres connus sont hors style n'est plus cherché au
     tirage (le style d'un artiste vaut pour tout le salon) ;
@@ -377,7 +391,11 @@ analysés sur la page Bibliothèque, ou à défaut leurs morceaux passés en par
     partagés avec la page Bibliothèque (« Tout analyser ») et les parties suivantes.
   Au-delà de 150 morceaux hors style cherchés sur Deezer chez une personne, on arrête chez elle.
 - **Confidentialité** : les pourcentages proposés sont des totaux pour tout le salon, jamais qui a quoi.
-- Le code : `src/lib/styles.ts` (familles, testé dans `styles.test.ts`), `src/lib/track-info.ts`
+- **Révélation et stats** : le style affiché sous l'artiste est sa famille MusicBrainz (« Metal »),
+  sinon le style de l'album. Dans « Mes stats », les styles sont regroupés par famille, anciennes
+  parties comprises.
+- Le code : `src/lib/styles.ts` (familles, testé dans `styles.test.ts`), `src/lib/artist-styles.ts`
+  (MusicBrainz), `src/lib/track-info.ts`
   (cache des styles), `src/lib/style-options.ts` (styles proposés), tirage dans `src/lib/game.ts`
   (testé dans `tests/moteur.test.ts`).
 </details>
@@ -637,7 +655,8 @@ profil** en haut de l'accueil.
 - **Page du profil** (`/profil`) : rangée en fenêtres, identité et photo, apparence, aperçu de la
   bibliothèque (titres, artistes, artistes les plus présents), stats, compte (déconnexion, suppression).
 - **Page Bibliothèque** (`/bibliotheque`, onglet à côté de « Profil ») : tous les titres avec leur
-  **pochette**, leur album et leur **style** Deezer, en grille ou en liste. Recherche (titre, artiste,
+  **pochette** et leur album (Deezer), et leur **style** (celui de l'artiste sur MusicBrainz, sinon
+  celui de l'album sur Deezer, voir « Styles de partie »), en grille ou en liste. Recherche (titre, artiste,
   album), tri (ordre d'ajout, derniers ajoutés, titre, artiste) et filtres par **style**, par
   **artiste** (ou clic sur un nom d'artiste) et par **provenance** (bibliothèque d'origine, chaque
   CSV, ajouts à la main). Les titres affichés sont cherchés sur Deezer au fur et à mesure ;
