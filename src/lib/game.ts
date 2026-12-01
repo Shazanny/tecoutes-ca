@@ -1,12 +1,13 @@
 import "server-only";
 import { randomBytes, randomUUID } from "node:crypto";
 import { getTrack, searchTracks, type DeezerTrack } from "./deezer";
+import type { LibraryTrack } from "./import";
 import { COVER_SIZES, coverKeys, coverStage, hasCover } from "./cover-blur";
 import { tinyCover } from "./cover-fetch";
 import { hasLyrics, lyricsExcerpt } from "./lyrics";
 import { redact } from "./lyrics-excerpt";
 import { getLibraries, getPersons, libraryKeys } from "./persons";
-import { seededOrder } from "./random";
+import { balancedOrder } from "./random";
 import { NO_VOTE, OWNER_PENALTY, scoreTrack } from "./scoring";
 import { getStore, supabaseConfigured } from "./store";
 import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "./store";
@@ -15,7 +16,7 @@ import { applyGame, type FinishedGame } from "./stats";
 import { computeTitles } from "./titles";
 import { cleanStyles, matchesStyles, stylesLabel } from "./styles";
 import { genresFor, knownGenres, resolveWithCache } from "./track-info";
-import { trackKey } from "./text";
+import { artistCore, trackKey } from "./text";
 import { DEFAULT_SETTINGS, speedWindowMs, TIMING, VOTE_RULES, VOTE_SECONDS_CHOICES, type LyricsView, type OpenRoom, type PublicPerson, type RoomState, type Settings } from "./types";
 
 export class GameError extends Error {
@@ -533,11 +534,23 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     styleMisses[personId] = (styleMisses[personId] ?? 0) + 1;
     if (styleMisses[personId] >= MAX_STYLE_MISSES && !prep.exhausted.includes(personId)) prep.exhausted.push(personId);
   };
+  // Graine propre à cette partie : « Rejouer » donne un nouveau tirage. Ordre aléatoire mais
+  // reproductible (chaque étape de préparation retrouve le même tirage), équilibré par artiste.
+  const orders = new Map<string, number[]>();
+  const orderFor = (personId: string, lib: LibraryTrack[]) => {
+    let order = orders.get(personId);
+    if (!order) {
+      order = balancedOrder(
+        lib.map((t) => artistCore(t.artist)),
+        `${prep.seed ?? room.id}:${personId}`,
+      );
+      orders.set(personId, order);
+    }
+    return order;
+  };
   const tryNext = async (personId: string) => {
     const lib = libraries.get(personId) ?? [];
-    // Graine propre à cette partie : « Rejouer » donne un nouveau tirage.
-    // Ordre aléatoire mais reproductible : chaque étape de préparation retrouve le même tirage.
-    const order = seededOrder(lib.length, `${prep.seed ?? room.id}:${personId}`);
+    const order = orderFor(personId, lib);
     const allowReplays = relaxed.includes(personId);
     let cursor = prep.cursor[personId] ?? 0;
     while (cursor < lib.length) {

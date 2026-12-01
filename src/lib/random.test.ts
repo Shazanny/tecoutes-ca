@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { hashSeed, seededOrder, seededPick, seededRandom } from "./random";
+import { balancedOrder, hashSeed, seededOrder, seededPick, seededRandom } from "./random";
 
 describe("hashSeed", () => {
   test("valeurs connues (FNV-1a 32 bits)", () => {
@@ -56,4 +56,29 @@ test("seededPick", () => {
   const list = ["a", "b", "c"];
   assert.equal(seededPick(list, "graine"), seededPick(list, "graine"));
   assert.ok(list.includes(seededPick(list, "autre")));
+});
+
+describe("balancedOrder", () => {
+  // Un artiste avec 100 titres, 20 artistes avec 2 titres chacun.
+  const groups = [...Array(100).fill("gros"), ...Array.from({ length: 40 }, (_, i) => `petit${i >> 1}`)];
+
+  test("une permutation complète, reproductible", () => {
+    const a = balancedOrder(groups, "partie:lenny");
+    assert.deepEqual([...a].sort((x, y) => x - y), groups.map((_, i) => i));
+    assert.deepEqual(a, balancedOrder(groups, "partie:lenny"));
+    assert.notDeepEqual(a, balancedOrder(groups, "partie:hamza"));
+  });
+
+  test("pas deux fois le même artiste tant qu'il en reste d'autres", () => {
+    const first = balancedOrder(groups, "x").slice(0, 21).map((i) => groups[i]);
+    assert.equal(new Set(first).size, 21);
+  });
+
+  test("l'artiste aux nombreux titres ne rafle plus le premier tirage", () => {
+    let gros = 0;
+    for (let s = 0; s < 2000; s++) if (groups[balancedOrder(groups, `s${s}`)[0]] === "gros") gros++;
+    // Uniforme par titre : 100/140 ≈ 71 %. Pondéré par la racine : 10/(10 + 20·√2·…) ≈ 26 %.
+    assert.ok(gros / 2000 < 0.4, `${gros / 20} %`);
+    assert.ok(gros / 2000 > 0.1, `${gros / 20} %`);
+  });
 });

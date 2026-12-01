@@ -36,3 +36,31 @@ export function seededOrder(n: number, seed: string): number[] {
 export function seededPick<T>(list: readonly T[], seed: string): T {
   return list[hashSeed(seed) % list.length];
 }
+
+/**
+ * Ordre de tirage équilibré par artiste, reproductible. Un tirage uniforme par titre favorise les
+ * artistes dont on a liké beaucoup de titres (142 titres du même artiste sur 1 500, c'est 1 chance
+ * sur 11 à chaque morceau) sans que ce soit forcément ceux qu'on écoute le plus.
+ * - Chaque titre pèse 1/√(nombre de titres de son artiste) : la chance d'un artiste grandit comme la
+ *   racine de son nombre de titres, pas proportionnellement (tirage pondéré d'Efraimidis-Spirakis).
+ * - Les répétitions d'un artiste passent après tous les autres artistes : pas deux fois le même
+ *   artiste chez une personne tant qu'il en reste d'autres.
+ * `groups[i]` : l'artiste du titre i (déjà normalisé).
+ */
+export function balancedOrder(groups: readonly string[], seed: string): number[] {
+  const rand = seededRandom(seed);
+  const count = new Map<string, number>();
+  for (const g of groups) count.set(g, (count.get(g) ?? 0) + 1);
+  // Clé u^(1/w), en logarithme pour rester précis : ln(u) · √n. La plus grande passe en premier.
+  const keyed = groups.map((g, i) => ({ i, g, key: Math.log(rand() || Number.MIN_VALUE) * Math.sqrt(count.get(g)!) }));
+  keyed.sort((a, b) => b.key - a.key || a.i - b.i);
+  const seen = new Map<string, number>();
+  const layered = keyed.map((k) => {
+    const layer = seen.get(k.g) ?? 0;
+    seen.set(k.g, layer + 1);
+    return { i: k.i, layer };
+  });
+  // Tri stable : dans chaque couche, l'ordre pondéré est gardé.
+  layered.sort((a, b) => a.layer - b.layer);
+  return layered.map((k) => k.i);
+}
