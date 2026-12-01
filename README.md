@@ -67,7 +67,9 @@ et chacun vote : *c'est dans la playlist de qui, ça ?*
 | 🕹️ **Ambiance arcade** | Compte à rebours 3, 2, 1, GO!, annonces selon les votes, classement qui bouge, podium |
 | 👍 **Pouces et titres** | J'aime / j'aime pas sur chaque son, titres de fin de partie calculés sur la partie |
 | 📊 **Stats d'écoute** | Parties, bonnes réponses, styles de tes morceaux (Deezer), titres gagnés |
-| 🙋 **Profils** | Photo, couleur de contour, phrase d'accroche, bibliothèque privée, ajout d'un son par lien |
+| 🙋 **Profils** | Photo, couleur de contour, phrase d'accroche, stats, rangés en fenêtres |
+| 💿 **Bibliothèque** | Page à part : pochettes, styles, filtres (style, artiste, provenance), ajout d'un son par lien ou d'un CSV |
+| 🎚️ **Styles de partie** | « Que du rap », « rock et metal »… d'après les styles des morceaux des joueurs |
 | 📶 **Réseau local** | Un PC serveur, `quiecoute.local` sur le wifi, aucun compte ni clé d'API |
 | ☁️ **En ligne** | Supabase en option (temps réel), pensé pour Vercel (serveur sans état) |
 | 🤖 **Partie de test** | `make simulation` : de fausses personnes et des bots qui votent, sans toucher aux vraies données |
@@ -346,6 +348,34 @@ qui il est. À la révélation, la pochette devient nette et l'extrait part, en 
   `src/components/game/BlurredCover.tsx` (affichage), route `/api/rooms/[code]/cover`.
 </details>
 
+## Styles de partie : que du rap, rock et metal…
+
+À choisir dans les réglages du salon (« Styles de la partie »), avec n'importe quel mode. Sans choix,
+tous les styles passent. Avec un ou plusieurs styles cochés, seuls les morceaux de ces styles sont
+tirés : une partie « que du rap », une autre « rock et metal ». Les styles sont classés d'après les
+morceaux des personnes présentes, avec la part de chacun dans leurs bibliothèques (titres déjà
+analysés sur la page Bibliothèque, ou à défaut leurs morceaux passés en partie).
+
+<details>
+<summary><b>Tout le détail</b> : familles de styles, morceaux écartés, temps de tirage</summary>
+
+- **Dix familles** (`src/lib/styles.ts`) : Rap / Hip-hop, R&B / Soul / Funk, Pop, Rock, Metal,
+  Électro / Dance, Chanson / Variété, Reggae / Afro / Latino, Jazz / Blues / Country, BO / jeux /
+  classique. Le style vient de l'album sur Deezer (« Rap/Hip Hop », « Variété française »…) et est
+  rangé dans sa famille par mots-clés ; un album « Pop Rock » compte pour les deux.
+- **Tirage** : un morceau d'un autre style est remplacé par un autre de la même personne, comme un
+  morceau introuvable. Quelqu'un qui n'a aucun morceau du style joue seulement pour deviner, et
+  c'est dit dans les notes. Un morceau choisi à la main hors style est écarté et signalé.
+- **Temps** : chercher le style coûte un appel à Deezer par morceau. Les styles sont gardés dans le
+  cache Deezer : la page Bibliothèque (« Tout analyser ») et les parties précédentes accélèrent les
+  suivantes. Au-delà de 150 morceaux hors style cherchés chez une personne, on arrête de chercher
+  chez elle.
+- **Confidentialité** : les pourcentages proposés sont des totaux pour tout le salon, jamais qui a quoi.
+- Le code : `src/lib/styles.ts` (familles, testé dans `styles.test.ts`), `src/lib/track-info.ts`
+  (cache des styles), `src/lib/style-options.ts` (styles proposés), tirage dans `src/lib/game.ts`
+  (testé dans `tests/moteur.test.ts`).
+</details>
+
 ## Réseau : si les autres n'arrivent pas à se connecter
 
 <img src="docs/readme/doc/reseau-local.svg" width="100%" alt="Le PC serveur et les téléphones des joueurs sur le même wifi, qui ouvrent quiecoute.local:4747.">
@@ -593,15 +623,28 @@ profil** en haut de l'accueil.
   déjà utilisé. Chaque fichier importé peut être **remplacé** par un autre CSV ou **supprimé**.
   Le fichier est converti tout de suite et seul le résultat est gardé : le jeu ne lit toujours
   aucun CSV. Pour un profil d'origine, les imports s'ajoutent aux exports de `data/players/`.
-- **Liste** : la page du profil affiche tous les titres, avec une recherche. Elle n'est visible que
-  par son propriétaire : les autres ne voient que le nombre de titres, pour ne pas pouvoir tricher.
+- **Page du profil** (`/profil`) : rangée en fenêtres, identité et photo, apparence, aperçu de la
+  bibliothèque (titres, artistes, artistes les plus présents), stats, compte (déconnexion, suppression).
+- **Page Bibliothèque** (`/bibliotheque`, onglet à côté de « Profil ») : tous les titres avec leur
+  **pochette**, leur album et leur **style** Deezer, en grille ou en liste. Recherche (titre, artiste,
+  album), tri (ordre d'ajout, derniers ajoutés, titre, artiste) et filtres par **style**, par
+  **artiste** (ou clic sur un nom d'artiste) et par **provenance** (bibliothèque d'origine, chaque
+  CSV, ajouts à la main). Les titres affichés sont cherchés sur Deezer au fur et à mesure ;
+  **Tout analyser** passe toute la bibliothèque (page ouverte). Le résultat est gardé dans le cache
+  Deezer, celui des parties : un titre analysé est trouvé tout de suite au tirage. Les titres
+  « Introuvables sur Deezer » ne passeront jamais en partie. Avec Supabase : relancer
+  `supabase/schema.sql` (colonne `deezer_cache.genres`).
+  La bibliothèque n'est visible que par son propriétaire : les autres ne voient que le nombre de
+  titres, pour ne pas pouvoir tricher.
+- **Ajouter des musiques** : bouton en haut de la page Bibliothèque (ou lien depuis le profil), avec
+  deux onglets : « Un titre ou un lien » et « Un fichier CSV ».
 - **Ajouter un ou deux sons** sans réexporter tout un CSV : coller un lien de morceau **Deezer,
   Spotify, YouTube (Music) ou Apple Music**, ou écrire un titre et un artiste. Le jeu propose les
   morceaux Deezer correspondants (un seul par morceau, « Déjà là » s'il est dans ta liste) : on
   clique sur le bon. Les ajouts vont dans un fichier « Ajouts à la main » (10 par clic, 500 au total).
   Un lien Deezer donne le morceau exact ; pour Spotify, YouTube et Apple Music, le jeu lit le titre
   (et l'artiste quand le service le donne) puis cherche sur Deezer, sans clé d'API.
-- **Retirer un titre** : la poubelle à droite de chaque titre de « Ma bibliothèque ». Un titre d'un
+- **Retirer un titre** : la poubelle sur chaque titre de la page Bibliothèque. Un titre d'un
   fichier importé est supprimé de ce fichier ; un titre de la bibliothèque d'origine
   (`data/players/`) est masqué, et **Tout remettre** le fait revenir. Un titre retiré n'est plus
   tiré en partie, et ne fait plus de toi un propriétaire. Avec Supabase : relancer

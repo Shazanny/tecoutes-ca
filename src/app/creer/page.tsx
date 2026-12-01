@@ -117,7 +117,7 @@ export default function CreateRoom() {
 
       <section className="card space-y-4">
         <h2 className="font-semibold">2. Réglages</h2>
-        <SettingsForm value={settings} onChange={setSettings} />
+        <SettingsForm value={settings} onChange={setSettings} persons={present} />
       </section>
 
       <section className="card space-y-4">

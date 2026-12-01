@@ -1,0 +1,622 @@
+/* eslint-disable @next/next/no-img-element -- pochettes Deezer, pas besoin d'optimisation */
+"use client";
+
+import { FileSpreadsheet, LayoutGrid, Link2, List, Music, Plus, RefreshCw, Search, Sparkles, Trash2, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, type AccountSession } from "@/lib/client";
+import { STYLES, stylesOfGenres, type StyleId } from "@/lib/styles";
+import { fold, trackKey } from "@/lib/text";
+import type { AccountView, LibraryDetail } from "@/lib/types";
+import { ErrorText, Panel } from "../ui";
+import { AddTracks } from "./AddTracks";
+import { LibraryImports } from "./LibraryImports";
+import { useMyAccount } from "./useMyAccount";
+
+const PAGE = 60;
+/** Titres envoyés au serveur par requête de pochettes (le même maximum que côté serveur). */
+const BATCH = 12;
+
+type Track = AccountView["tracks"][number];
+type Row = Track & { key: string; index: number; hay: string };
+type SortId = "added" | "recent" | "title" | "artist";
+type StyleFilter = StyleId | "unknown" | "missing" | null;
+
+const SORTS: { id: SortId; label: string }[] = [
+  { id: "added", label: "Ordre d'ajout" },
+  { id: "recent", label: "Derniers ajoutés" },
+  { id: "title", label: "Titre (A → Z)" },
+  { id: "artist", label: "Artiste (A → Z)" },
+];
+
+const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("fr-FR")} ${n > 1 ? many : one}`;
+/** Pochette, album ou styles encore à chercher sur Deezer. */
+const needsLookup = (d: LibraryDetail | undefined) => !d || (d.found && d.genres === null);
+
+export function LibraryPage({ session }: { session: AccountSession }) {
+  const { me, error, reload } = useMyAccount(session);
+  // Lien « Ajouter des musiques » du profil : /bibliotheque#ajouter ouvre directement le panneau.
+  const [adding, setAdding] = useState(() => typeof window !== "undefined" && window.location.hash === "#ajouter");
+  const loaded = me !== null;
+
+  useEffect(() => {
+    if (loaded && window.location.hash === "#ajouter") document.getElementById("ajouter")?.scrollIntoView({ behavior: "smooth" });
+  }, [loaded]);
+
+  if (!me) {
+    return error ? <ErrorText>{error}</ErrorText> : <p className="text-center text-muted">Chargement de ta bibliothèque…</p>;
+  }
+  const open = adding || me.tracks.length === 0;
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h1 className="text-3xl font-bold">Ma bibliothèque</h1>
+          <p className="text-sm text-muted">
+            {plural(me.tracks.length, "titre")} · visible seulement par toi, les autres voient juste ce nombre.
+          </p>
+        </div>
+        {!open && (
+          <button type="button" className="btn btn-primary" onClick={() => setAdding(true)}>
+            <Plus size={16} /> Ajouter des musiques
+          </button>
+        )}
+      </div>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div key="add" initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}>
+            <AddPanel me={me} onChange={reload} onClose={me.tracks.length > 0 ? () => setAdding(false) : undefined} />
+          </motion.div>
+        )}
+      </AnimatePresence>
+      {me.tracks.length > 0 && <Browser me={me} onChange={reload} />}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function AddPanel({ me, onChange, onClose }: { me: AccountView; onChange: () => void; onClose?: () => void }) {
+  const [tab, setTab] = useState<"one" | "csv">(me.tracks.length === 0 ? "csv" : "one");
+  const tabs = [
+    { id: "one" as const, label: "Un titre ou un lien", icon: <Link2 size={15} /> },
+    { id: "csv" as const, label: "Un fichier CSV", icon: <FileSpreadsheet size={15} /> },
+  ];
+  return (
+    <Panel
+      id="ajouter"
+      icon={<Plus size={17} />}
+      title="Ajouter des musiques"
+      hint="Un son trouvé par recherche ou par lien, ou tout un export de ta plateforme."
+      action={
+        onClose && (
+          <button type="button" className="rounded p-1 text-muted hover:text-text" onClick={onClose} aria-label="Fermer l'ajout de musiques">
+            <X size={18} />
+          </button>
+        )
+      }
+    >
+      <div role="tablist" aria-label="Façon d'ajouter" className="inline-flex rounded-lg border border-line bg-surface-2 p-1">
+        {tabs.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition-colors ${
+              tab === t.id ? "bg-accent text-white" : "text-muted hover:text-text"
+            }`}
+          >
+            {t.icon}
+            {t.label}
+          </button>
+        ))}
+      </div>
+      <div role="tabpanel">{tab === "one" ? <AddTracks onChange={onChange} /> : <LibraryImports me={me} onChange={onChange} />}</div>
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Browser({ me, onChange }: { me: AccountView; onChange: () => void }) {
+  const [details, setDetails] = useState<Record<string, LibraryDetail>>({});
+  const [query, setQuery] = useState("");
+  const [style, setStyle] = useState<StyleFilter>(null);
+  const [source, setSource] = useState("all");
+  const [artist, setArtist] = useState<string | null>(null);
+  const [sort, setSort] = useState<SortId>("added");
+  const [view, setView] = useState<"grid" | "list">("grid");
+  const [shown, setShown] = useState(PAGE);
+  const [scanning, setScanning] = useState(false);
+  const [error, setError] = useState("");
+  const [removing, setRemoving] = useState<string | null>(null);
+
+  // Ce que le serveur sait déjà (sans appeler Deezer) : tout de suite, pour toute la bibliothèque.
+  useEffect(() => {
+    api<{ details: Record<string, LibraryDetail> }>("/api/accounts/me/tracks/details", { account: true })
+      .then((r) => setDetails((d) => ({ ...r.details, ...d })))
+      .catch((e: Error) => setError(e.message));
+  }, [me.tracks.length]);
+
+  const rows = useMemo<Row[]>(
+    () => me.tracks.map((t, index) => ({ ...t, index, key: trackKey(t.title, t.artist), hay: fold(`${t.title} ${t.artist}`) })),
+    [me.tracks],
+  );
+  const stylesByKey = useMemo(() => {
+    const m = new Map<string, Set<StyleId>>();
+    for (const [k, d] of Object.entries(details)) if (d.genres) m.set(k, stylesOfGenres(d.genres));
+    return m;
+  }, [details]);
+
+  const sourceName = useMemo(() => {
+    const m = new Map<string | null, string>([[null, "Bibliothèque d'origine"]]);
+    for (const f of me.files) m.set(f.id, f.filename);
+    return m;
+  }, [me.files]);
+
+  const artists = useMemo(() => {
+    const count = new Map<string, number>();
+    for (const r of rows) count.set(r.artist, (count.get(r.artist) ?? 0) + 1);
+    return [...count].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "fr"));
+  }, [rows]);
+
+  const styleCounts = useMemo(() => {
+    const c = new Map<StyleFilter, number>();
+    const bump = (k: StyleFilter) => c.set(k, (c.get(k) ?? 0) + 1);
+    for (const r of rows) {
+      const d = details[r.key];
+      if (d && !d.found) bump("missing");
+      else if (!d?.genres) bump("unknown");
+      else for (const s of stylesByKey.get(r.key) ?? []) bump(s);
+    }
+    return c;
+  }, [rows, details, stylesByKey]);
+
+  const filtered = useMemo(() => {
+    const q = fold(query).trim();
+    const list = rows.filter((r) => {
+      if (source !== "all" && (source === "origin" ? r.source !== null : r.source !== source)) return false;
+      if (artist !== null && r.artist !== artist) return false;
+      const d = details[r.key];
+      if (style === "missing" && !(d && !d.found)) return false;
+      if (style === "unknown" && !(!d || (d.found && !d.genres))) return false;
+      if (style && style !== "missing" && style !== "unknown" && !stylesByKey.get(r.key)?.has(style)) return false;
+      if (q && !r.hay.includes(q) && !(d?.album && fold(d.album).includes(q))) return false;
+      return true;
+    });
+    const byText = (a: string, b: string) => a.localeCompare(b, "fr", { sensitivity: "base" });
+    if (sort === "recent") list.reverse();
+    else if (sort === "title") list.sort((a, b) => byText(a.title, b.title) || byText(a.artist, b.artist));
+    else if (sort === "artist") list.sort((a, b) => byText(a.artist, b.artist) || byText(a.title, b.title));
+    return list;
+  }, [rows, details, stylesByKey, query, source, artist, style, sort]);
+
+  const visible = useMemo(() => filtered.slice(0, shown), [filtered, shown]);
+  const known = rows.length - rows.filter((r) => needsLookup(details[r.key])).length;
+
+  // --- Recherche des pochettes et styles sur Deezer, par petits paquets -------------------------------
+  // Les titres affichés passent en premier ; « Tout analyser » met le reste de la bibliothèque à la suite.
+  const queue = useRef<Row[]>([]);
+  const asked = useRef(new Set<string>());
+  const running = useRef(false);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => {
+      alive.current = false;
+    };
+  }, []);
+
+  const pump = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
+    try {
+      while (alive.current && queue.current.length > 0) {
+        const batch = queue.current.splice(0, BATCH);
+        try {
+          const r = await api<{ details: Record<string, LibraryDetail> }>("/api/accounts/me/tracks/details", {
+            body: { tracks: batch.map(({ title, artist }) => ({ title, artist })) },
+            account: true,
+            timeoutMs: 60_000,
+          });
+          if (alive.current) setDetails((d) => ({ ...d, ...r.details }));
+        } catch (e) {
+          if (alive.current) setError((e as Error).message);
+          for (const row of queue.current) asked.current.delete(row.key);
+          queue.current = [];
+        }
+      }
+    } finally {
+      running.current = false;
+      if (alive.current) setScanning(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    const missing = visible.filter((r) => needsLookup(details[r.key]) && !asked.current.has(r.key));
+    if (missing.length === 0) return;
+    for (const r of missing) asked.current.add(r.key);
+    queue.current = [...missing, ...queue.current];
+    void pump();
+  }, [visible, details, pump]);
+
+  const scanAll = () => {
+    const missing = rows.filter((r) => needsLookup(details[r.key]) && !asked.current.has(r.key));
+    for (const r of missing) asked.current.add(r.key);
+    queue.current.push(...missing);
+    setError("");
+    setScanning(true);
+    void pump();
+  };
+  const stopScan = () => {
+    for (const r of queue.current) asked.current.delete(r.key);
+    queue.current = [];
+    setScanning(false);
+  };
+
+  // --- Retirer un titre, remettre les titres d'origine ------------------------------------------------
+  const remove = async (t: Track) => {
+    if (removing !== null) return; // un retrait à la fois : ils réécrivent les mêmes fichiers
+    if (!window.confirm(`Retirer « ${t.title} » de ta bibliothèque ? Il ne sera plus tiré en partie.`)) return;
+    setError("");
+    setRemoving(trackKey(t.title, t.artist));
+    try {
+      await api("/api/accounts/me/tracks", { method: "DELETE", body: { title: t.title, artist: t.artist }, account: true });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRemoving(null);
+    }
+  };
+  const restore = async () => {
+    setError("");
+    try {
+      await api("/api/accounts/me/tracks/restore", { method: "POST", account: true });
+      onChange();
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
+
+  const filtersOn = query !== "" || style !== null || source !== "all" || artist !== null;
+  const resetFilters = () => {
+    setQuery("");
+    setStyle(null);
+    setSource("all");
+    setArtist(null);
+    setShown(PAGE);
+  };
+  const pickStyle = (s: StyleFilter) => {
+    setStyle((cur) => (cur === s ? null : s));
+    setShown(PAGE);
+  };
+  const percent = rows.length ? Math.round((known / rows.length) * 100) : 100;
+
+  return (
+    <Panel
+      icon={<Music size={17} />}
+      title="Mes titres"
+      hint={`${plural(rows.length, "titre")} · ${plural(artists.length, "artiste")}`}
+      action={
+        <div className="inline-flex rounded-lg border border-line bg-surface-2 p-0.5" role="group" aria-label="Affichage">
+          {(
+            [
+              ["grid", <LayoutGrid key="g" size={16} />, "Pochettes"],
+              ["list", <List key="l" size={16} />, "Liste"],
+            ] as const
+          ).map(([id, icon, label]) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={view === id}
+              title={label}
+              aria-label={label}
+              onClick={() => setView(id)}
+              className={`rounded-md p-1.5 ${view === id ? "bg-accent text-white" : "text-muted hover:text-text"}`}
+            >
+              {icon}
+            </button>
+          ))}
+        </div>
+      }
+    >
+      {/* Recherche, tri et filtres */}
+      <div className="grid gap-2 sm:grid-cols-[1fr_auto]">
+        <label className="relative">
+          <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
+          <input
+            className="input pl-9"
+            placeholder="Chercher un titre, un artiste ou un album"
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setShown(PAGE);
+            }}
+            aria-label="Chercher dans ma bibliothèque"
+          />
+        </label>
+        <select className="input sm:w-48" value={sort} onChange={(e) => setSort(e.target.value as SortId)} aria-label="Trier">
+          {SORTS.map((s) => (
+            <option key={s.id} value={s.id}>
+              {s.label}
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="grid gap-2 sm:grid-cols-2">
+        <select
+          className="input"
+          value={artist ?? ""}
+          onChange={(e) => {
+            setArtist(e.target.value === "" ? null : e.target.value);
+            setShown(PAGE);
+          }}
+          aria-label="Filtrer par artiste"
+        >
+          <option value="">Tous les artistes</option>
+          {artists.map(([name, n]) => (
+            <option key={name} value={name}>
+              {name || "Artiste inconnu"} ({n})
+            </option>
+          ))}
+        </select>
+        <select
+          className="input"
+          value={source}
+          onChange={(e) => {
+            setSource(e.target.value);
+            setShown(PAGE);
+          }}
+          aria-label="Filtrer par provenance"
+        >
+          <option value="all">Toutes les provenances</option>
+          {me.builtinCount > 0 && <option value="origin">Bibliothèque d&apos;origine</option>}
+          {me.files.map((f) => (
+            <option key={f.id} value={f.id}>
+              {f.filename}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filtrer par style">
+        <Chip on={style === null} onClick={() => pickStyle(null)}>
+          Tous les styles
+        </Chip>
+        {STYLES.filter((s) => (styleCounts.get(s.id) ?? 0) > 0 || style === s.id).map((s) => (
+          <Chip key={s.id} on={style === s.id} onClick={() => pickStyle(s.id)} count={styleCounts.get(s.id) ?? 0}>
+            <span aria-hidden>{s.emoji}</span> {s.label}
+          </Chip>
+        ))}
+        {(styleCounts.get("unknown") ?? 0) > 0 && (
+          <Chip on={style === "unknown"} onClick={() => pickStyle("unknown")} count={styleCounts.get("unknown") ?? 0} muted>
+            Style pas encore connu
+          </Chip>
+        )}
+        {(styleCounts.get("missing") ?? 0) > 0 && (
+          <Chip on={style === "missing"} onClick={() => pickStyle("missing")} count={styleCounts.get("missing") ?? 0} muted>
+            Introuvables sur Deezer
+          </Chip>
+        )}
+      </div>
+
+      {/* Analyse : pochettes et styles de toute la bibliothèque */}
+      <div className="space-y-2 rounded-lg border border-line bg-surface-2 px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="flex items-center gap-2">
+            <Sparkles size={15} className="text-accent" />
+            Pochettes et styles connus pour <strong className="tabular-nums">{known.toLocaleString("fr-FR")}</strong> titres sur{" "}
+            {rows.length.toLocaleString("fr-FR")}
+          </span>
+          {known < rows.length &&
+            (scanning ? (
+              <button type="button" className="btn btn-ghost px-3 py-1.5" onClick={stopScan}>
+                <RefreshCw size={14} className="animate-spin" /> Arrêter
+              </button>
+            ) : (
+              <button type="button" className="btn btn-ghost px-3 py-1.5" onClick={scanAll}>
+                Tout analyser
+              </button>
+            ))}
+        </div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-surface" aria-hidden>
+          <motion.div className="h-full rounded-full bg-accent" animate={{ width: `${percent}%` }} transition={{ type: "spring", stiffness: 80, damping: 20 }} />
+        </div>
+        {known < rows.length && (
+          <p className="text-xs text-muted">
+            Les titres affichés sont cherchés sur Deezer au fur et à mesure. « Tout analyser » passe toute ta bibliothèque (laisse la page
+            ouverte) : les filtres par style deviennent complets, et les parties « que du rap » se préparent plus vite.
+          </p>
+        )}
+      </div>
+
+      <ErrorText>{error}</ErrorText>
+      {me.excluded > 0 && (
+        <p className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-surface-2 px-3 py-2 text-sm text-muted">
+          {plural(me.excluded, "titre")} de ta bibliothèque d&apos;origine {me.excluded > 1 ? "retirés" : "retiré"}.
+          <button type="button" className="btn btn-ghost px-3 py-1.5" onClick={restore}>
+            <RefreshCw size={14} /> Tout remettre
+          </button>
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+        <span>{filtersOn ? `${plural(filtered.length, "résultat")} sur ${rows.length.toLocaleString("fr-FR")}` : plural(rows.length, "titre")}</span>
+        {filtersOn && (
+          <button type="button" className="flex items-center gap-1 hover:text-text" onClick={resetFilters}>
+            <X size={13} /> Effacer les filtres
+          </button>
+        )}
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="rounded-lg bg-surface-2 px-3 py-8 text-center text-sm text-muted">Aucun titre ne correspond à ces filtres.</p>
+      ) : view === "grid" ? (
+        <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          {visible.map((r) => (
+            <GridCard
+              key={`${r.key}|${r.index}`}
+              row={r}
+              detail={details[r.key]}
+              styles={stylesByKey.get(r.key)}
+              removing={removing}
+              onRemove={remove}
+              onArtist={(a) => {
+                setArtist(a);
+                setShown(PAGE);
+              }}
+            />
+          ))}
+        </ul>
+      ) : (
+        <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
+          {visible.map((r) => (
+            <ListRow
+              key={`${r.key}|${r.index}`}
+              row={r}
+              detail={details[r.key]}
+              styles={stylesByKey.get(r.key)}
+              source={sourceName.get(r.source) ?? ""}
+              removing={removing}
+              onRemove={remove}
+              onArtist={(a) => {
+                setArtist(a);
+                setShown(PAGE);
+              }}
+            />
+          ))}
+        </ul>
+      )}
+      {filtered.length > shown && (
+        <button type="button" className="btn btn-ghost w-full" onClick={() => setShown((n) => n + PAGE)}>
+          Afficher {Math.min(PAGE, filtered.length - shown)} de plus ({(filtered.length - shown).toLocaleString("fr-FR")} restants)
+        </button>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+
+function Chip({ on, onClick, count, muted = false, children }: { on: boolean; onClick: () => void; count?: number; muted?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={on}
+      onClick={onClick}
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors ${
+        on ? "border-accent bg-accent-soft text-text" : `border-line bg-surface-2 hover:border-muted ${muted ? "text-muted" : "text-text"}`
+      }`}
+    >
+      {children}
+      {count !== undefined && <span className="tabular-nums text-xs text-muted">{count.toLocaleString("fr-FR")}</span>}
+    </button>
+  );
+}
+
+/** Premier style de l'album, avec l'emoji de sa famille. */
+function StyleTag({ detail, styles }: { detail?: LibraryDetail; styles?: Set<StyleId> }) {
+  if (!detail?.genres?.length) return null;
+  const family = STYLES.find((s) => styles?.has(s.id));
+  return (
+    <span className="inline-flex max-w-full items-center gap-1 truncate rounded-full bg-surface px-2 py-0.5 text-[11px] text-muted" title={detail.genres.join(", ")}>
+      {family && <span aria-hidden>{family.emoji}</span>}
+      <span className="truncate">{detail.genres[0]}</span>
+    </span>
+  );
+}
+
+function CoverArt({ detail, size }: { detail?: LibraryDetail; size?: number }) {
+  if (detail?.cover) {
+    return <img src={detail.cover} alt="" loading="lazy" className="h-full w-full object-cover" style={size ? { width: size, height: size } : undefined} />;
+  }
+  return (
+    <span className="flex h-full w-full items-center justify-center text-muted" style={size ? { width: size, height: size } : undefined}>
+      {!detail ? <Music size={size ? 16 : 28} className="animate-pulse opacity-40" /> : <Music size={size ? 16 : 28} className="opacity-30" />}
+    </span>
+  );
+}
+
+type ItemProps = {
+  row: Row;
+  detail?: LibraryDetail;
+  styles?: Set<StyleId>;
+  removing: string | null;
+  onRemove: (t: Track) => void;
+  onArtist: (artist: string) => void;
+};
+
+function RemoveButton({ row, removing, onRemove, className }: Pick<ItemProps, "row" | "removing" | "onRemove"> & { className: string }) {
+  return (
+    <button
+      type="button"
+      className={`${className} disabled:animate-pulse`}
+      title="Retirer de ma bibliothèque"
+      aria-label={`Retirer ${row.title} de ma bibliothèque`}
+      disabled={removing !== null}
+      onClick={() => onRemove(row)}
+    >
+      <Trash2 size={15} />
+    </button>
+  );
+}
+
+function GridCard({ row, detail, styles, removing, onRemove, onArtist }: ItemProps) {
+  return (
+    <li className="group relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-line bg-surface-2">
+      <div className="relative aspect-square bg-surface">
+        <CoverArt detail={detail} />
+        {detail && !detail.found && (
+          <span className="absolute inset-x-2 bottom-2 rounded bg-black/70 px-2 py-1 text-center text-[11px] text-white">Introuvable sur Deezer</span>
+        )}
+        <RemoveButton
+          row={row}
+          removing={removing}
+          onRemove={onRemove}
+          className="absolute right-1.5 top-1.5 rounded-full bg-black/60 p-1.5 text-white opacity-0 transition-opacity hover:bg-accent focus-visible:opacity-100 group-hover:opacity-100"
+        />
+      </div>
+      <div className="min-w-0 space-y-1 p-2.5">
+        <p className="truncate text-sm font-semibold" title={row.title}>
+          {row.title}
+        </p>
+        <button type="button" className="block max-w-full truncate text-left text-xs text-muted hover:text-text hover:underline" onClick={() => onArtist(row.artist)} title={`Voir les titres de ${row.artist}`}>
+          {row.artist || "Artiste inconnu"}
+        </button>
+        <StyleTag detail={detail} styles={styles} />
+      </div>
+    </li>
+  );
+}
+
+function ListRow({ row, detail, styles, source, removing, onRemove, onArtist }: ItemProps & { source: string }) {
+  return (
+    <li className="group flex items-center gap-3 px-3 py-2 text-sm">
+      <span className="h-11 w-11 shrink-0 overflow-hidden rounded-md bg-surface-2">
+        <CoverArt detail={detail} size={44} />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{row.title}</span>
+        <button type="button" className="block max-w-full truncate text-left text-xs text-muted hover:text-text hover:underline" onClick={() => onArtist(row.artist)}>
+          {row.artist || "Artiste inconnu"}
+          {detail?.album ? ` · ${detail.album}` : ""}
+        </button>
+      </span>
+      <span className="hidden w-40 shrink-0 md:block">
+        {detail && !detail.found ? <span className="text-xs text-muted">Introuvable sur Deezer</span> : <StyleTag detail={detail} styles={styles} />}
+      </span>
+      <span className="hidden w-36 shrink-0 truncate text-xs text-muted lg:block" title={source}>
+        {source}
+      </span>
+      <RemoveButton
+        row={row}
+        removing={removing}
+        onRemove={onRemove}
+        className="shrink-0 rounded p-1 text-muted opacity-60 transition-opacity hover:text-accent-hover hover:opacity-100 focus-visible:opacity-100 group-hover:opacity-100"
+      />
+    </li>
+  );
+}

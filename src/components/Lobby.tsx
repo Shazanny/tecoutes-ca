@@ -205,7 +205,7 @@ export function Lobby({ state, audio, refresh }: { state: RoomState; audio: Audi
 
         <section className="card space-y-4">
           <h2 className="font-semibold">Réglages {me.isHost ? "" : <span className="text-sm font-normal text-muted">(choisis par l&apos;hôte)</span>}</h2>
-          <SettingsForm value={me.isHost ? draft : state.settings} onChange={saveSettings} disabled={!me.isHost} />
+          <SettingsForm value={me.isHost ? draft : state.settings} onChange={saveSettings} persons={presentIds} disabled={!me.isHost} />
         </section>
       </div>
 

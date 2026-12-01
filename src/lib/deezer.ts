@@ -14,6 +14,8 @@ export type DeezerTrack = {
   cover: string | null;
   preview: string;
   isrc?: string;
+  /** Album Deezer : sert à trouver le style du morceau (un seul appel). */
+  albumId?: number;
 };
 
 type RawTrack = {
@@ -84,6 +86,7 @@ function toTrack(raw: RawTrack | null | undefined): DeezerTrack | null {
     cover: raw.album?.cover_big ?? raw.album?.cover_medium ?? null,
     preview: raw.preview,
     isrc: raw.isrc,
+    ...(raw.album?.id ? { albumId: raw.album.id } : {}),
   };
 }
 
@@ -134,10 +137,16 @@ export async function resolveLibraryTrack(t: LibraryTrack): Promise<DeezerTrack 
   return findMatch(t.title, t.artist);
 }
 
+/** Tous les styles d'un album (« Rap/Hip Hop », « Rap français »…), le principal en premier. null : Deezer n'a pas répondu. */
+export async function albumGenres(albumId: number): Promise<string[] | null> {
+  const album = await call<{ genres?: { data?: { name?: string }[] } }>(`album/${albumId}`);
+  if (!album) return null;
+  return (album.genres?.data ?? []).map((g) => g.name?.trim() ?? "").filter(Boolean);
+}
+
 /** Style de l'album d'un morceau (« Rap/Hip Hop », « Metal »…) : deux appels, le morceau puis son album. */
 export async function trackGenre(id: number): Promise<string | null> {
   const raw = await call<RawTrack>(`track/${id}`);
   if (!raw?.album?.id) return null;
-  const album = await call<{ genres?: { data?: { name?: string }[] } }>(`album/${raw.album.id}`);
-  return album?.genres?.data?.[0]?.name?.trim() || null;
+  return (await albumGenres(raw.album.id))?.[0] ?? null;
 }

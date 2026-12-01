@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Palette } from "lucide-react";
+import { Check } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
 import { api } from "@/lib/client";
@@ -32,10 +32,7 @@ export function ProfileStyle({ me, onChange }: { me: AccountView; onChange: () =
   };
 
   return (
-    <div className="space-y-3 border-t border-line pt-4">
-      <p className="flex items-center gap-2 text-sm font-semibold">
-        <Palette size={16} className="text-accent" /> Mon style
-      </p>
+    <div className="space-y-4">
       <div>
         <p className="mb-2 text-xs text-muted">Couleur du contour de ta photo, partout dans le jeu</p>
         <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Couleur du contour">

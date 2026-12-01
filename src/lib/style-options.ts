@@ -1,0 +1,49 @@
+import "server-only";
+import { getLibraries, getPersons } from "./persons";
+import { getStore } from "./store";
+import { STYLES, stylesOfGenre, stylesOfGenres, type StyleId } from "./styles";
+import { cachedDetails } from "./track-info";
+import type { StyleOption } from "./types";
+
+// Styles proposés pour une partie, d'après les morceaux des personnes présentes : ceux dont on connaît
+// déjà le style (bibliothèque parcourue, parties précédentes), et à défaut les statistiques de partie.
+// On n'envoie que des totaux par style, jamais qui a quoi : les bibliothèques restent privées.
+
+/** En dessous de ce nombre de styles connus dans la bibliothèque, on complète avec les statistiques. */
+const FEW_KNOWN = 30;
+
+export async function styleOptions(input: unknown): Promise<StyleOption[]> {
+  const known = new Set((await getPersons()).map((p) => p.id));
+  const ids = [...new Set((Array.isArray(input) ? input : []).filter((x): x is string => typeof x === "string" && known.has(x)))].slice(0, 20);
+  const tracks = new Map<StyleId, number>();
+  const persons = new Map<StyleId, number>();
+  let total = 0;
+  if (ids.length > 0) {
+    const [libraries, stats] = await Promise.all([getLibraries(ids), getStore().getPersonStats(ids)]);
+    for (const id of ids) {
+      const mine = new Map<StyleId, number>();
+      let counted = 0;
+      for (const d of Object.values(await cachedDetails(libraries.get(id) ?? []))) {
+        if (!d.found || !d.genres) continue;
+        counted++;
+        for (const s of stylesOfGenres(d.genres)) mine.set(s, (mine.get(s) ?? 0) + 1);
+      }
+      if (counted < FEW_KNOWN) {
+        // Bibliothèque pas encore parcourue : les styles de ses morceaux passés en partie.
+        for (const [genre, n] of Object.entries(stats.find((s) => s.person_id === id)?.genres ?? {})) {
+          counted += n;
+          for (const s of stylesOfGenre(genre)) mine.set(s, (mine.get(s) ?? 0) + n);
+        }
+      }
+      total += counted;
+      for (const [s, n] of mine) {
+        tracks.set(s, (tracks.get(s) ?? 0) + n);
+        persons.set(s, (persons.get(s) ?? 0) + 1);
+      }
+    }
+  }
+  return STYLES.map((s) => {
+    const n = tracks.get(s.id) ?? 0;
+    return { id: s.id, tracks: n, percent: total ? Math.round((n / total) * 100) : 0, persons: persons.get(s.id) ?? 0 };
+  });
+}

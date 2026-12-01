@@ -18,6 +18,10 @@ export type PrepState = {
   noLyricsPicks?: string[];
   /** Mode pochette : morceaux choisis à la main écartés, leur album est déjà dans la partie. */
   sameCoverPicks?: string[];
+  /** Partie filtrée par style : morceaux d'un autre style cherchés sur Deezer, par personne. */
+  styleMisses?: Record<string, number>;
+  /** Partie filtrée par style : morceaux choisis à la main écartés (« titre (personne) »). */
+  offStylePicks?: string[];
 };
 
 export type RoomRow = {
@@ -143,6 +147,8 @@ export type CacheRow = {
   artist: string;
   album: string;
   cover: string | null;
+  /** Styles Deezer de l'album ([] : aucun). Absent tant qu'on ne les a pas cherchés. */
+  genres?: string[] | null;
   checked_at: string;
 };
 
