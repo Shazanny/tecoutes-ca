@@ -14,8 +14,9 @@ import type { PickRow, PlayerRow, PrepState, RoomRow, TrackRow, VoteRow } from "
 import { genreFor } from "./genres";
 import { applyGame, type FinishedGame } from "./stats";
 import { computeTitles } from "./titles";
-import { cleanStyles, matchesStyles, stylesLabel } from "./styles";
-import { cacheRowsFor, genresFor, knownGenres, resolveWithCache } from "./track-info";
+import { cleanStyles, familiesFromTags, matchesFamilies, matchesStyles, stylesLabel, type StyleId } from "./styles";
+import { artistKey, artistTags, cachedArtistTags } from "./artist-styles";
+import { cacheKeyFor, genresFor, knownGenres, resolveWithCache, trackStylesFor } from "./track-info";
 import { warmLibraries } from "./style-warmup";
 import type { CacheRow } from "./store";
 import { artistCore, trackKey } from "./text";
@@ -518,8 +519,8 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     for (const pick of [...fresh, ...replays]) {
       if ((found[pick.person_id] ?? 0) >= target) continue;
       if (styles.length > 0) {
-        const genres = await genresFor({ title: pick.title, artist: pick.artist, deezerId: pick.deezer_id });
-        if (!matchesStyles(genres, styles)) {
+        const families = await trackStylesFor({ title: pick.title, artist: pick.artist, deezerId: pick.deezer_id });
+        if (!matchesFamilies(families, styles)) {
           (prep.offStylePicks ??= []).push(`${pick.title} (${persons.find((p) => p.id === pick.person_id)?.name ?? pick.person_id})`);
           continue;
         }
@@ -556,10 +557,13 @@ export async function prepareStep(code: string, token: string | null): Promise<{
     }
     return order;
   };
-  // Partie filtrée par style : ce que le cache sait déjà des bibliothèques présentes, lu une fois
-  // par étape, et ce qu'on en déduit par artiste (« 2 titres connus de Gojira, tous metal »). Le style
-  // d'un artiste ne dépend pas de qui l'écoute : tout le salon y contribue.
+  // Partie filtrée par style. Le style d'un artiste vient de MusicBrainz (voir artist-styles.ts) :
+  // un artiste connu hors style est écarté sans aucun appel. Pour un artiste que MusicBrainz ne
+  // connaît pas, on se rabat sur le style des albums Deezer, avec une déduction par artiste (« 2
+  // titres connus, aucun dans le style »). Le cache est lu une fois par étape, pour tout le salon.
   let cacheRows: Map<string, CacheRow> | null = null;
+  /** Familles MusicBrainz de chaque artiste (artistCore) ; [] : MusicBrainz ne sait pas. */
+  const artistFamilies = new Map<string, StyleId[]>();
   const artistFit = new Map<string, { fit: number; off: number }>();
   const noteArtist = (artist: string, genres: readonly string[]) => {
     const a = artistFit.get(artist) ?? { fit: 0, off: 0 };
@@ -570,7 +574,12 @@ export async function prepareStep(code: string, token: string | null): Promise<{
   const styleKnowledge = async () => {
     if (!cacheRows) {
       const all = [...libraries.values()].flat();
-      cacheRows = await cacheRowsFor(all);
+      cacheRows = await s.cacheGet([...new Set([...all.map(cacheKeyFor), ...all.map((t) => artistKey(t.artist))])]);
+      for (const [core, tags] of await cachedArtistTags(
+        all.map((t) => t.artist),
+        cacheRows,
+      ))
+        artistFamilies.set(core, familiesFromTags(tags));
       const seen = new Set<string>();
       for (const t of all) {
         const k = trackKey(t.title, t.artist);
@@ -600,15 +609,29 @@ export async function prepareStep(code: string, token: string | null): Promise<{
       if (usedKeys.has(key)) continue;
       if (!allowReplays && (played.has(key) || (cand.deezerId && played.has(`dz:${cand.deezerId}`)))) continue;
       const artist = artistCore(cand.artist);
+      let byArtist = false; // le style vient de l'artiste (MusicBrainz) : pas besoin de l'album
       if (styles.length > 0) {
-        // Style connu (bibliothèque analysée, partie précédente) ou déduit de l'artiste : on écarte
-        // sans appeler Deezer, et on passe tout de suite au titre suivant.
-        const known = knownGenres(cand, await styleKnowledge());
-        if (known ? !matchesStyles(known, styles) : artistOffStyle(artist)) continue;
+        const rows = await styleKnowledge();
+        let families = artistFamilies.get(artist);
+        if (families === undefined) {
+          // Artiste jamais cherché : une requête MusicBrainz (une seconde), valable pour tous ses titres.
+          const tags = await artistTags(cand.artist);
+          families = familiesFromTags(tags);
+          if (tags !== null) artistFamilies.set(artist, families);
+          if (families.length > 0 && !matchesFamilies(families, styles)) return offStyle(personId);
+        }
+        if (families.length > 0) {
+          if (!matchesFamilies(families, styles)) continue; // connu hors style : titre suivant, sans appel
+          byArtist = true;
+        } else {
+          // MusicBrainz ne connaît pas l'artiste : style de l'album, connu ou déduit des autres titres.
+          const known = knownGenres(cand, rows);
+          if (known ? !matchesStyles(known, styles) : artistOffStyle(artist)) continue;
+        }
       }
       const dz = await resolveWithCache(cand);
       if (!dz || (!allowReplays && alreadyPlayed(key, dz.id))) return;
-      if (styles.length > 0) {
+      if (styles.length > 0 && !byArtist) {
         const genres = await genresFor(cand, dz);
         if (genres) noteArtist(artist, genres);
         if (!matchesStyles(genres, styles)) return offStyle(personId);
@@ -774,9 +797,9 @@ async function reveal(room: RoomRow, track: TrackRow) {
   }
   // On prévient d'abord les navigateurs : la révélation n'attend pas Deezer.
   await s.updateRoom(room.id, {});
-  // Style de l'album (statistiques d'écoute, affiché sous l'artiste) : il arrive juste après,
+  // Style du morceau (statistiques d'écoute, affiché sous l'artiste) : il arrive juste après,
   // avec un deuxième signal pour l'afficher.
-  const genre = await genreFor(track.deezer_id);
+  const genre = await genreFor(track.deezer_id, track.artist);
   if (genre) {
     await s.updateTrack(track.id, { genre });
     await s.updateRoom(room.id, {});
